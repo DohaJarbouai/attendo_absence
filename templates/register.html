@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Inscription · Attendo{% endblock %}{% block page %}register{% endblock %}
+{% block content %}<section class="auth card wide">
+<h1>Créer mon compte étudiant</h1>
+<p class="muted">Étape <b id="stepn">1</b> sur 2 : <span id="stept">vos informations</span></p>
+<form id="regf" novalidate>
+<div id="s1" class="two">
+<label>Prénom<input name="prenom" required></label><label>Nom<input name="nom" required></label>
+<label>Matricule<input name="matricule" required></label>
+<label>Filière<select name="filiere" required><option value="">Choisir…</option>{% for f in filieres %}<option value="{{ f.code }}">{{ f.nom }}</option>{% endfor %}</select></label>
+<label class="full">Email<input type="email" name="email" required></label>
+<label>Mot de passe<input type="password" name="password" minlength="8" required><i class="meter"><b></b></i></label>
+<label>Confirmer<input type="password" name="password2" required></label>
+<p class="err full" id="e1" role="alert"></p>
+<button class="btn big full" type="button" id="next">Continuer vers l'enregistrement du visage</button></div>
+<div id="s2" hidden>
+<div class="face" id="face"><video playsinline muted></video><div class="oval"></div><p class="hint">Autorisez la caméra, puis cadrez votre visage.</p><div class="bar"><i></i></div></div>
+<label class="check"><input type="checkbox" id="consent"> J'accepte que mon visage soit enregistré sous forme chiffrée. Aucune photo n'est conservée.</label>
+<p class="err" id="e2" role="alert"></p>
+<div class="row"><button class="btn ghost" type="button" id="back">Retour</button><button class="btn big" type="button" id="scanface">Scanner mon visage</button><button class="btn big" type="submit" id="send" hidden>Créer mon compte</button></div></div>
+</form></section>{% endblock %}

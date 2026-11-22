@@ -1,0 +1,113 @@
+"""Backend étudiant : inscription, connexion (session 2 h), vérification du visage, présence."""
+import re, time
+from flask import Blueprint, request, jsonify, render_template, redirect, session, g, abort, current_app
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import generate_password_hash, check_password_hash
+from models import db, Etudiant, Filiere, Seance, Presence, maintenant
+from security import (fernet, emettre_jeton, lire_jeton, ouvrir_session, session_courante,
+                      fermer_session, fin_ts, etudiant_requis)
+import face
+
+bp = Blueprint("etudiant", __name__)
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"); MATRICULE = re.compile(r"^[A-Za-z0-9\-]{4,30}$")
+ECHECS = {}   # email -> horodatages des échecs (en mémoire ; utiliser Redis si plusieurs processus)
+ESPACES = {"enseignant": "/enseignant", "administrateur": "/admin"}   # TODO : backend enseignant / admin
+
+def _json(): return request.get_json(silent=True) or {}
+def _bloque(email):
+    ECHECS[email] = [t for t in ECHECS.get(email, []) if t > time.time() - 900]
+    return len(ECHECS[email]) >= 5
+
+# ---------- EF-01 / EF-02 : inscription ----------
+@bp.post("/api/etudiants/inscription")
+def inscription():
+    d = _json(); g_ = lambda k: str(d.get(k) or "").strip()
+    prenom, nom, matricule, email, mdp = g_("prenom"), g_("nom"), g_("matricule"), g_("email").lower(), str(d.get("password") or "")
+    fil = Filiere.query.filter((Filiere.code == g_("filiere")) | (Filiere.nom == g_("filiere"))).first()
+    frames, err = d.get("visage"), []
+    if not prenom or not nom: err.append("Nom et prénom obligatoires.")
+    if not MATRICULE.match(matricule): err.append("Matricule invalide (4 à 30 caractères : lettres, chiffres, tiret).")
+    if not EMAIL.match(email): err.append("Email invalide.")
+    if len(mdp) < 8: err.append("Mot de passe : 8 caractères minimum.")
+    if not fil: err.append("Filière inconnue.")
+    if not d.get("consentement", True): err.append("Le consentement pour l'enregistrement du visage est requis.")
+    if not isinstance(frames, list) or not 3 <= len(frames) <= 8 or not all(isinstance(x, str) and len(x) < 300_000 for x in frames):
+        err.append("Enregistrement du visage manquant ou invalide.")
+    if err: return jsonify(ok=False, erreur=" ".join(err)), 422
+    if Etudiant.query.filter((Etudiant.email == email) | (Etudiant.matricule == matricule)).first():
+        return jsonify(ok=False, erreur="Un compte existe déjà avec cet email ou ce matricule."), 409
+    gabarit, e = face.enroller(frames)
+    if e: return jsonify(ok=False, erreur=e), 422
+    db.session.add(Etudiant(prenom=prenom, nom=nom, email=email, matricule=matricule, filiere=fil,
+                            mot_de_passe_hash=generate_password_hash(mdp),
+                            donnees_faciales=fernet().encrypt(gabarit), consentement_visage_le=maintenant()))
+    try: db.session.commit()
+    except IntegrityError: db.session.rollback(); return jsonify(ok=False, erreur="Un compte existe déjà avec cet email ou ce matricule."), 409
+    return jsonify(ok=True), 201
+
+# ---------- Connexion / déconnexion (EF-07, RG-04) ----------
+@bp.route("/connexion", methods=["GET", "POST"])
+def connexion():
+    if request.method == "GET": return render_template("login.html")
+    f = request.form; role = f.get("role", "etudiant"); email = (f.get("email") or "").strip().lower()
+    if role in ESPACES: return redirect(ESPACES[role])
+    if _bloque(email): return render_template("login.html", erreur="Trop de tentatives. Réessayez dans 15 minutes."), 429
+    u = Etudiant.query.filter_by(email=email).first()
+    if not u or not check_password_hash(u.mot_de_passe_hash, f.get("password", "")):
+        ECHECS.setdefault(email, []).append(time.time())
+        return render_template("login.html", erreur="Email ou mot de passe incorrect."), 401
+    cur = session_courante()
+    if cur and cur.utilisateur_id != u.id:   # pas de changement de profil pendant la session
+        return render_template("login.html", erreur="Une session est déjà ouverte avec un autre profil. Déconnectez-vous d'abord."), 409
+    ouvrir_session(u)
+    return redirect("/etudiant")
+
+@bp.route("/deconnexion")
+def deconnexion(): fermer_session(); return redirect("/connexion")
+
+@bp.get("/etudiant")
+@etudiant_requis()
+def espace():
+    return render_template("student.html", prenom=g.etudiant.prenom, fin=fin_ts(g.session_active))
+
+@bp.get("/api/etudiant/moi")
+@etudiant_requis(api=True)
+def moi():
+    u = g.etudiant
+    return jsonify(ok=True, nom=u.nom, prenom=u.prenom, matricule=u.matricule, filiere=u.filiere.nom, expire_ts=fin_ts(g.session_active))
+
+# ---------- EF-08 / RG-05 : reconnaissance faciale ----------
+@bp.post("/api/visage/verification")
+@etudiant_requis(api=True)
+def verification():
+    frames = _json().get("images")
+    if not isinstance(frames, list) or not 3 <= len(frames) <= 8 or not all(isinstance(x, str) and len(x) < 300_000 for x in frames):
+        return jsonify(ok=False, erreur="Images invalides."), 422
+    ok, e = face.verifier(frames, fernet().decrypt(g.etudiant.donnees_faciales))
+    if not ok: session.pop("visage_ok", None); return jsonify(ok=False, erreur=e), 403
+    session["visage_ok"] = time.time() + current_app.config["FACE_VALID_SECONDS"]
+    return jsonify(ok=True)
+
+# ---------- EF-09 : scan du QR et présence (RG-01, 02, 03, 05) ----------
+@bp.post("/api/presence")
+@etudiant_requis(api=True)
+def presence():
+    if session.get("visage_ok", 0) < time.time():
+        return jsonify(ok=False, code="visage_requis", erreur="Vérifiez d'abord votre visage."), 403
+    sid = lire_jeton(str(_json().get("jeton_qr") or ""))
+    if sid is None: return jsonify(ok=False, erreur="QR invalide ou expiré. Scannez le QR actuellement affiché."), 400
+    s = db.session.get(Seance, sid)
+    if not s or s.statut != "en_cours": return jsonify(ok=False, erreur="Cette séance n'est pas ouverte."), 400
+    if g.etudiant.filiere_id not in {f.id for f in s.filieres}:
+        return jsonify(ok=False, erreur="Cette séance ne concerne pas votre filière."), 403
+    p = Presence(etudiant_id=g.etudiant.id, seance_id=s.id)
+    db.session.add(p)
+    try: db.session.commit()
+    except IntegrityError: db.session.rollback(); return jsonify(ok=False, erreur="Votre présence est déjà enregistrée pour cette séance."), 409
+    session.pop("visage_ok", None)   # nouveau contrôle du visage pour tout autre scan
+    return jsonify(ok=True, horodatage=p.horodatage.isoformat() + "Z"), 201
+
+@bp.get("/api/dev/qr/<int:sid>")   # DEV : l'enseignant obtiendra son jeton par une route protégée
+def dev_qr(sid):
+    if not (current_app.debug or current_app.testing): abort(404)
+    return jsonify(jeton=emettre_jeton(sid))

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Espace étudiant · Attendo{% endblock %}{% block page %}student{% endblock %}
+{% block nav %}<nav><span class="muted">Session : <b id="sess" data-fin="{{ fin }}">2:00:00</b></span><a href="/deconnexion">Se déconnecter</a></nav>{% endblock %}
+{% block content %}<section class="wrap narrow"><h1>Bonjour {{ prenom }}</h1>
+<div class="card" id="st-face"><h2>1. Vérifiez votre visage</h2><p class="muted">Le scan du QR n'est accessible qu'après la reconnaissance faciale.</p>
+<div class="face" id="face"><video playsinline muted></video><div class="oval"></div><p class="hint">Appuyez sur Commencer, puis suivez les consignes.</p><div class="bar"><i></i></div></div>
+<p class="err" id="e2" role="alert"></p><button class="btn big" id="vstart">Commencer</button></div>
+<div class="card" id="st-scan" hidden><h2>2. Scannez le QR de la séance</h2><p class="muted">Visage reconnu. Pointez la caméra vers l'écran de l'enseignant.</p>
+<div class="face scan"><video playsinline muted></video><div class="frame"></div></div>
+<form id="manual" class="row"><input name="tok" placeholder="Ou saisissez le code du QR" aria-label="Code du QR"><button class="btn ghost">Valider</button></form></div>
+<div class="card res" id="st-done" hidden><h2 id="rt"></h2><p id="rm" class="muted"></p><button class="btn" onclick="location.reload()">Nouvelle vérification</button></div>
+<p class="muted note">Vous recevrez un email si vous approchez du nombre maximal d'heures d'absence fixé par votre enseignant.</p></section>{% endblock %}

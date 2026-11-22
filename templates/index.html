@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block page %}home{% endblock %}
+{% block content %}
+<section class="hero wrap">
+ <div><h1>L'appel de 120 étudiants, en quelques minutes.</h1>
+ <p class="lead">Le QR de la séance change toutes les 10 secondes. Chaque étudiant prouve son identité par son visage avant de scanner.</p>
+ <div class="row"><a class="btn big" href="/connexion">Se connecter</a><a class="btn ghost big" href="/inscription">Je suis étudiant, je m'inscris</a></div></div>
+ <div class="qrcard"><div class="ring"><div id="qr" class="qr"></div></div><p>Prochain QR dans <b id="qrt">10 s</b></p><small>Aperçu en direct du QR affiché en salle</small><ul class="chips flow" aria-label="Parcours de l'étudiant"><li class="done">Connexion</li><li class="done">Visage reconnu</li><li class="now">Scan du QR</li></ul></div>
+</section>
+<section class="stats wrap"><div><b>10 s</b>durée de vie d'un QR</div><div><b>&lt; 3 s</b>pour enregistrer une présence</div><div><b>120</b>scans simultanés visés</div><div><b>2 h</b>de session, un seul appareil</div></section>
+<section class="wrap"><h2>Comment se déroule une séance</h2>
+<ol class="steps"><li><b>L'enseignant ouvre la séance</b>Il choisit les filières et l'horaire, le QR s'affiche.</li>
+<li><b>L'étudiant se connecte</b>Session de 2 heures, un seul appareil à la fois.</li>
+<li><b>Son visage est reconnu</b>Sans cette étape, l'écran de scan reste bloqué.</li>
+<li><b>Il scanne le QR</b>Présence enregistrée. Qui n'a pas scanné est marqué absent.</li></ol></section>
+<section class="wrap"><h2>Ce qui empêche la fraude</h2>
+<div class="grid3"><div class="card"><h3>QR photographié</h3><p>Il expire après 10 secondes et ne sert qu'une fois.</p></div>
+<div class="card"><h3>Téléphone prêté</h3><p>Le visage est vérifié avant chaque scan, avec détection du vivant.</p></div>
+<div class="card"><h3>Compte d'un camarade</h3><p>Une seule session active, limitée à 2 heures.</p></div></div></section>
+<section class="wrap"><h2>Accédez à votre espace</h2>
+<div class="grid3"><a class="card link" href="/etudiant"><h3>Étudiant</h3><p>Vérifier son visage et scanner le QR.</p></a>
+<a class="card link" href="/enseignant"><h3>Enseignant</h3><p>Créer une séance et afficher le QR.</p></a>
+<a class="card link" href="/admin"><h3>Administrateur</h3><p>Comptes, filières, historique, statistiques.</p></a></div></section>
+<footer class="wrap foot">Attendo · Elles Innovent · Projet de gestion de projet et génie logiciel</footer>
+{% endblock %}

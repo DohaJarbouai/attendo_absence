@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Administration · Attendo{% endblock %}{% block page %}admin{% endblock %}
+{% block nav %}<nav><span class="muted">Administrateur</span><a href="/connexion">Se déconnecter</a></nav>{% endblock %}
+{% block content %}<section class="wrap"><h1>Administration</h1>
+<div class="kpis" id="kpis"></div>
+<div class="tabs"><button data-tab="t-users" class="on">Comptes</button><button data-tab="t-fil">Filières</button><button data-tab="t-hist">Historique</button><button data-tab="t-stat">Statistiques</button></div>
+<div class="card tab" id="t-users"><div class="bar2"><h2>Comptes utilisateurs</h2><button class="btn" id="addU">Ajouter un compte</button></div>
+<form id="uf" class="two inl" hidden><label>Nom complet<input name="n" required></label><label>Email<input type="email" name="e" required></label><label>Rôle<select name="r"><option>Enseignant</option><option>Étudiant</option></select></label><label>Filière<input name="f" placeholder="Si étudiant"></label><button class="btn">Créer</button></form>
+<div class="scroll"><table><thead><tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Filière</th><th></th></tr></thead><tbody id="ub"></tbody></table></div></div>
+<div class="card tab" id="t-fil" hidden><div class="bar2"><h2>Filières</h2></div>
+<form id="ff" class="row"><input name="n" placeholder="Nom de la filière" required aria-label="Nom"><button class="btn">Ajouter</button></form>
+<div class="scroll"><table><thead><tr><th>Identifiant</th><th>Nom</th><th></th></tr></thead><tbody id="fb"></tbody></table></div></div>
+<div class="card tab" id="t-hist" hidden><h2>Historique des absences</h2>
+<div class="row"><input id="hq" placeholder="Rechercher un étudiant" aria-label="Étudiant"><select id="hf" aria-label="Filière"><option value="">Toutes les filières</option></select><button class="btn ghost" id="csv">Exporter en CSV</button></div>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Séance</th><th>Étudiant</th><th>Filière</th><th>Statut</th></tr></thead><tbody id="hb"></tbody></table></div></div>
+<div class="card tab" id="t-stat" hidden><h2>Taux d'absence par filière</h2><div id="sb"></div></div></section>{% endblock %}
