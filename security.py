@@ -55,3 +55,17 @@ def etudiant_requis(api=False):
             return f(*a, **k)
         return w
     return deco
+
+def admin_requis(api=False):
+    """Réserve une route à l'administrateur : 401 sans session, 403 si la session est celle d'un autre rôle."""
+    def deco(f):
+        @wraps(f)
+        def w(*a, **k):
+            s = session_courante()
+            if not s or s.utilisateur.role != "administrateur":
+                if api: return (jsonify(ok=False, erreur="Session expirée. Reconnectez-vous."), 401) if not s else (jsonify(ok=False, erreur="Accès réservé à l'administrateur."), 403)
+                return redirect("/connexion")
+            g.session_active, g.admin = s, s.utilisateur
+            return f(*a, **k)
+        return w
+    return deco

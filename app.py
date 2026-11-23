@@ -5,8 +5,9 @@ from datetime import date, time
 from flask import Flask, render_template
 from sqlalchemy.engine import URL
 from werkzeug.security import generate_password_hash
-from models import db, Filiere, Enseignant, Seance
-import etudiant
+from models import db, Filiere, Enseignant, Administrateur, Utilisateur, Seance
+import click
+import etudiant, administration
 
 def db_uri():
     """MySQL par défaut (variables DB_*), ou DATABASE_URL complet. Le mot de passe peut contenir des caractères spéciaux."""
@@ -31,7 +32,7 @@ def create_app(config=None):
         SESSION_HOURS=2, QR_VALIDITY=10, QR_TOLERANCE=3,
         FACE_THRESHOLD=0.5, FACE_MIN_MOUVEMENT=2.0, FACE_VALID_SECONDS=300, FACE_DEV=True)  # FACE_DEV=False en production
     app.config.update(config or {})
-    db.init_app(app); app.register_blueprint(etudiant.bp)
+    db.init_app(app); app.register_blueprint(etudiant.bp); app.register_blueprint(administration.bp)
     with app.app_context():
         db.create_all()
         if not Filiere.query.first():
@@ -44,8 +45,19 @@ def create_app(config=None):
     def register(): return render_template("register.html", filieres=Filiere.query.order_by(Filiere.nom).all())
     @app.get("/enseignant")
     def teacher(): return render_template("teacher.html")   # TODO : backend enseignant
-    @app.get("/admin")
-    def admin(): return render_template("admin.html")       # TODO : backend administrateur
+
+    @app.cli.command("create-admin")
+    @click.option("--email", prompt=True)
+    @click.option("--prenom", prompt=True)
+    @click.option("--nom", prompt=True)
+    @click.password_option(help="8 caractères minimum.")
+    def create_admin(email, prenom, nom, password):
+        """Crée un compte administrateur : flask --app app create-admin"""
+        email = email.strip().lower()
+        if len(password) < 8: raise click.ClickException("Mot de passe : 8 caractères minimum.")
+        if Utilisateur.query.filter_by(email=email).first(): raise click.ClickException("Un compte existe déjà avec cet email.")
+        db.session.add(Administrateur(prenom=prenom.strip(), nom=nom.strip(), email=email, mot_de_passe_hash=generate_password_hash(password)))
+        db.session.commit(); print(f"Administrateur {email} créé.")
 
     @app.cli.command("seed")
     def seed():

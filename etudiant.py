@@ -3,7 +3,7 @@ import re, time
 from flask import Blueprint, request, jsonify, render_template, redirect, session, g, abort, current_app
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
-from models import db, Etudiant, Filiere, Seance, Presence, maintenant
+from models import db, Etudiant, Administrateur, Filiere, Seance, Presence, maintenant
 from security import (fernet, emettre_jeton, lire_jeton, ouvrir_session, session_courante,
                       fermer_session, fin_ts, etudiant_requis)
 import face
@@ -11,7 +11,8 @@ import face
 bp = Blueprint("etudiant", __name__)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"); MATRICULE = re.compile(r"^[A-Za-z0-9\-]{4,30}$")
 ECHECS = {}   # email -> horodatages des échecs (en mémoire ; utiliser Redis si plusieurs processus)
-ESPACES = {"enseignant": "/enseignant", "administrateur": "/admin"}   # TODO : backend enseignant / admin
+ESPACES = {"enseignant": "/enseignant"}   # TODO : backend enseignant (redirection sans authentification)
+ROLES = {"etudiant": (Etudiant, "/etudiant"), "administrateur": (Administrateur, "/admin")}
 
 def _json(): return request.get_json(silent=True) or {}
 def _bloque(email):
@@ -52,7 +53,8 @@ def connexion():
     f = request.form; role = f.get("role", "etudiant"); email = (f.get("email") or "").strip().lower()
     if role in ESPACES: return redirect(ESPACES[role])
     if _bloque(email): return render_template("login.html", erreur="Trop de tentatives. Réessayez dans 15 minutes."), 429
-    u = Etudiant.query.filter_by(email=email).first()
+    cls, destination = ROLES.get(role, ROLES["etudiant"])
+    u = cls.query.filter_by(email=email).first()
     if not u or not check_password_hash(u.mot_de_passe_hash, f.get("password", "")):
         ECHECS.setdefault(email, []).append(time.time())
         return render_template("login.html", erreur="Email ou mot de passe incorrect."), 401
@@ -60,7 +62,7 @@ def connexion():
     if cur and cur.utilisateur_id != u.id:   # pas de changement de profil pendant la session
         return render_template("login.html", erreur="Une session est déjà ouverte avec un autre profil. Déconnectez-vous d'abord."), 409
     ouvrir_session(u)
-    return redirect("/etudiant")
+    return redirect(destination)
 
 @bp.route("/deconnexion")
 def deconnexion(): fermer_session(); return redirect("/connexion")
@@ -83,6 +85,7 @@ def verification():
     frames = _json().get("images")
     if not isinstance(frames, list) or not 3 <= len(frames) <= 8 or not all(isinstance(x, str) and len(x) < 300_000 for x in frames):
         return jsonify(ok=False, erreur="Images invalides."), 422
+    if not g.etudiant.donnees_faciales: return jsonify(ok=False, erreur="Aucun visage enregistré pour ce compte. Contactez l'administrateur."), 403   # compte créé par l'admin
     ok, e = face.verifier(frames, fernet().decrypt(g.etudiant.donnees_faciales))
     if not ok: session.pop("visage_ok", None); return jsonify(ok=False, erreur=e), 403
     session["visage_ok"] = time.time() + current_app.config["FACE_VALID_SECONDS"]

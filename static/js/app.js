@@ -3,7 +3,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 function toast(m,k){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;t.className='show '+(k||'');clearTimeout(t.h);t.h=setTimeout(()=>t.className='',3200)}
 $('#theme').onclick=()=>{const d=document.documentElement,n=(d.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))=='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.th=n}catch(e){}};
 const DEMO=false, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function api(url,body){try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));return DEMO&&!r.ok&&!j.erreur?{ok:true,demo:true}:{...j,ok:r.ok}}catch(e){return DEMO?{ok:true,demo:true}:{ok:false,erreur:'Serveur injoignable.'}}}
+async function api(url,body,method){try{const m=method||'POST',o={method:m,headers:{'Content-Type':'application/json'}};if(body!==undefined&&m!='GET'&&m!='DELETE')o.body=JSON.stringify(body);const r=await fetch(url,o);const j=await r.json().catch(()=>({}));return DEMO&&!r.ok&&!j.erreur?{ok:true,demo:true}:{...j,ok:r.ok,status:r.status}}catch(e){return DEMO?{ok:true,demo:true}:{ok:false,erreur:'Serveur injoignable.'}}}
 
 /* QR qui se renouvelle toutes les 10 s. En production : GET /api/seances/<id>/qr renvoie un jeton signé à usage unique. */
 function liveQR(seed){const box=$('#qr'),ring=box.closest('.ring'),lab=$('#qrt');let t0=0;
@@ -70,24 +70,40 @@ teacher(){let timer,poll,tot=0;
   $('#abl').innerHTML=n?Array.from({length:Math.min(n,12)},(_,i)=>`<li>Étudiant ${i+1}</li>`).join('')+(n>12?`<li>… et ${n-12} autres</li>`:''):'<li>Aucun absent</li>';$('#qr').innerHTML='<p class="muted">Séance terminée</p>'};
  $('#seuilF').onsubmit=async e=>{e.preventDefault();const r=await api('/api/seuil',{heures:+$('#seuil').value});$('#ok').textContent=r.ok?'Seuil enregistré':'';setTimeout(()=>$('#ok').textContent='',2500)}},
 
-admin(){const U=[['Amina El Idrissi','amina@ecole.ma','Étudiant','GL1'],['Youssef Tazi','youssef@ecole.ma','Étudiant','GL1'],['Salma Ouazzani','salma@ecole.ma','Étudiant','RT1'],['Pr. Benali','benali@ecole.ma','Enseignant','']];
- const F=[['GL1','Génie logiciel 1'],['GL2','Génie logiciel 2'],['RT1','Réseaux et télécoms 1']];
+admin(){
+ /* Comptes et filières : API réelle (/api/admin/...). Historique, statistiques et indicateurs : encore des données de démonstration. */
  const H=[['10/11/2026','Génie logiciel','Youssef Tazi','GL1','Absent'],['10/11/2026','Génie logiciel','Amina El Idrissi','GL1','Présent'],['09/11/2026','Réseaux','Salma Ouazzani','RT1','Absent'],['09/11/2026','Réseaux','Karim Bouzid','RT1','Présent']];
  const S=[['GL1',8],['GL2',5],['RT1',12]];
+ let U=[],F=[];const ROLE={etudiant:'Étudiant',enseignant:'Enseignant',administrateur:'Administrateur'};
+ const call=async(...a)=>{const r=await api(...a);if(r.status==401)location.href='/connexion';return r};
  $$('[data-tab]').forEach(b=>b.onclick=()=>{$$('.tab').forEach(t=>t.hidden=t.id!=b.dataset.tab);$$('[data-tab]').forEach(x=>x.classList.toggle('on',x==b))});
- const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
- const rU=()=>$('#ub').innerHTML=U.map((u,i)=>`<tr>${u.map(c=>`<td>${esc(c)}</td>`).join('')}<td><button data-u="${i}">Supprimer</button></td></tr>`).join('');
- const rF=()=>{$('#fb').innerHTML=F.map((f,i)=>`<tr><td>${esc(f[0])}</td><td>${esc(f[1])}</td><td><button data-f="${i}">Supprimer</button></td></tr>`).join('');$('#hf').innerHTML='<option value="">Toutes les filières</option>'+F.map(f=>`<option>${esc(f[0])}</option>`).join('')};
+ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const rU=()=>$('#ub').innerHTML=U.map(u=>`<tr><td>${esc(u.prenom)} ${esc(u.nom)}</td><td>${esc(u.email)}</td><td>${ROLE[u.role]||esc(u.role)}</td><td>${esc(u.filiere||'')}</td><td><button data-u="${u.id}">Supprimer</button></td></tr>`).join('')||'<tr><td colspan="5">Aucun compte.</td></tr>';
+ const rF=()=>{$('#fb').innerHTML=F.map(f=>`<tr><td>${esc(f.code)}</td><td>${esc(f.nom)}</td><td>${f.etudiants}</td><td><button data-f="${f.id}">Supprimer</button></td></tr>`).join('')||'<tr><td colspan="4">Aucune filière.</td></tr>';
+  $('#hf').innerHTML='<option value="">Toutes les filières</option>'+F.map(f=>`<option>${esc(f.code)}</option>`).join('');
+  $('#uf').f.innerHTML=F.map(f=>`<option value="${esc(f.code)}">${esc(f.code)} · ${esc(f.nom)}</option>`).join('')};
  const rH=()=>{const q=$('#hq').value.toLowerCase(),f=$('#hf').value;$('#hb').innerHTML=H.filter(h=>h[2].toLowerCase().includes(q)&&(!f||h[3]==f)).map(h=>`<tr>${h.map((c,i)=>i==4?`<td><span class="tag ${c=='Absent'?'abs':''}">${c}</span></td>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="5">Aucun résultat pour ces filtres.</td></tr>'};
+ const loadU=async()=>{const r=await call('/api/admin/utilisateurs',undefined,'GET');if(r.ok){U=r.utilisateurs;rU()}else toast(r.erreur||'Chargement impossible','bad')};
+ const loadF=async()=>{const r=await call('/api/admin/filieres',undefined,'GET');if(r.ok){F=r.filieres;rF()}else toast(r.erreur||'Chargement impossible','bad')};
+ const roleUI=()=>$$('.etu',$('#uf')).forEach(l=>l.hidden=$('#uf').r.value!='etudiant');
  $('#sb').innerHTML=S.map(s=>`<div class="sbar"><span>${s[0]}</span><div><i style="width:${s[1]*5}%"></i></div><b>${s[1]} %</b></div>`).join('');
- $('#addU').onclick=()=>$('#uf').hidden=!$('#uf').hidden;
- $('#uf').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);U.push([d.get('n'),d.get('e'),d.get('r'),d.get('f')]);e.target.reset();rU();toast('Compte créé','ok')};
- $('#ff').onsubmit=e=>{e.preventDefault();const n=e.target.n.value.trim();F.push([n.split(' ').map(w=>w[0]).join('').toUpperCase()+(F.length+1),n]);e.target.reset();rF();rH();toast('Filière ajoutée','ok')};
- $('#ub').onclick=e=>{if(e.target.dataset.u){U.splice(e.target.dataset.u,1);rU()}};$('#fb').onclick=e=>{if(e.target.dataset.f){F.splice(e.target.dataset.f,1);rF()}};
+ $('#addU').onclick=()=>$('#uf').hidden=!$('#uf').hidden;$('#uf').r.onchange=roleUI;roleUI();
+ $('#uf').onsubmit=async e=>{e.preventDefault();const f=e.target,b=$('button',f);b.disabled=true;
+  const r=await call('/api/admin/utilisateurs',{prenom:f.p.value,nom:f.n.value,email:f.e.value,role:f.r.value,matricule:f.m.value,filiere:f.f.value,password:f.pw.value});b.disabled=false;
+  if(!r.ok)return toast(r.erreur||'Création impossible','bad');
+  f.reset();roleUI();const p=$('#pw');p.hidden=false;
+  p.innerHTML=r.mot_de_passe_temporaire?`Compte créé. Mot de passe temporaire de ${esc(r.utilisateur.email)} : <code>${esc(r.mot_de_passe_temporaire)}</code> (affiché une seule fois, à transmettre à l\u2019utilisateur).`:`Compte créé pour ${esc(r.utilisateur.email)}.`;
+  toast('Compte créé','ok');loadU();loadF()};
+ $('#ff').onsubmit=async e=>{e.preventDefault();const f=e.target,r=await call('/api/admin/filieres',{code:f.c.value,nom:f.n.value});
+  if(!r.ok)return toast(r.erreur||'Création impossible','bad');f.reset();toast('Filière ajoutée','ok');loadF()};
+ $('#ub').onclick=async e=>{const id=e.target.dataset.u;if(!id||!confirm('Supprimer ce compte ?'))return;
+  const r=await call('/api/admin/utilisateurs/'+id,undefined,'DELETE');if(r.ok){toast('Compte supprimé','ok');loadU();loadF()}else toast(r.erreur||'Suppression impossible','bad')};
+ $('#fb').onclick=async e=>{const id=e.target.dataset.f;if(!id||!confirm('Supprimer cette filière ?'))return;
+  const r=await call('/api/admin/filieres/'+id,undefined,'DELETE');if(r.ok){toast('Filière supprimée','ok');loadF()}else toast(r.erreur||'Suppression impossible','bad')};
  const K=[['Étudiants inscrits',165],['Séances ce mois',38],['Taux d\'absence moyen','8,3 %'],['Alertes de seuil',4]];
  $('#kpis').innerHTML=K.map(k=>`<div><b>${k[1]}</b>${k[0]}</div>`).join('');
  $('#csv').onclick=()=>{const r=[['Date','Séance','Étudiant','Filière','Statut'],...H],b=new Blob(['\ufeff'+r.map(x=>x.map(c=>`"${c}"`).join(';')).join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='historique-absences.csv';a.click();toast('Export téléchargé','ok')};
  const W=[9,7,11,8,6,10,8],P=W.map((v,i)=>`${i*60+20},${110-v*7}`).join(' ');
  $('#t-stat').insertAdjacentHTML('beforeend',`<h3>Évolution hebdomadaire (%)</h3><svg viewBox="0 0 400 130" class="trend" role="img" aria-label="Évolution hebdomadaire du taux d'absence"><polyline points="${P}" fill="none" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round"/>${W.map((v,i)=>`<circle cx="${i*60+20}" cy="${110-v*7}" r="4" fill="var(--sun)"/><text x="${i*60+20}" y="${98-v*7}" text-anchor="middle" font-size="11" fill="var(--mut)">${v}</text>`).join('')}</svg>`);
- $('#hq').oninput=rH;$('#hf').onchange=rH;rU();rF();rH()}};
+ $('#hq').oninput=rH;$('#hf').onchange=rH;rH();loadF();loadU()}};
 (pages[document.body.dataset.page]||(()=>{}))();
