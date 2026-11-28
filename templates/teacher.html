@@ -1,12 +1,12 @@
 {% extends "base.html" %}{% block title %}Espace enseignant · Attendo{% endblock %}{% block page %}teacher{% endblock %}
-{% block nav %}<nav><span class="muted">Pr. Benali</span><a href="/connexion">Se déconnecter</a></nav>{% endblock %}
+{% block nav %}<nav><span class="muted">{{ prenom }} {{ nom }}</span><a href="/deconnexion">Se déconnecter</a></nav>{% endblock %}
 {% block content %}<section class="wrap"><h1>Espace enseignant</h1>
 <div class="cols"><div>
 <form class="card" id="seanceF"><h2>Nouvelle séance</h2>
-<fieldset><legend>Filières (une ou deux)</legend><label class="check"><input type="checkbox" name="f" value="GL1" data-n="60" checked> Génie logiciel 1 · 60 étudiants</label><label class="check"><input type="checkbox" name="f" value="GL2" data-n="60"> Génie logiciel 2 · 60 étudiants</label><label class="check"><input type="checkbox" name="f" value="RT1" data-n="45"> Réseaux et télécoms 1 · 45 étudiants</label></fieldset>
+<fieldset><legend>Filières (une ou deux)</legend>{% for f in filieres %}<label class="check"><input type="checkbox" name="f" value="{{ f.code }}" data-n="{{ f.n }}"{% if loop.first %} checked{% endif %}> {{ f.nom }} · {{ f.n }} étudiant{{ 's' if f.n != 1 }}</label>{% else %}<p class="muted">Aucune filière : demandez à l'administrateur d'en créer.</p>{% endfor %}</fieldset>
 <div class="two"><label class="full">Date<input type="date" name="date" required></label><label>Début<input type="time" name="debut" value="08:30" required></label><label>Fin<input type="time" name="fin" value="10:30" required></label></div>
 <p class="err" id="e1" role="alert"></p><button class="btn big">Lancer la séance et afficher le QR</button></form>
-<form class="card" id="seuilF"><h2>Seuil d'absence</h2><label>Nombre maximal d'heures d'absence<input type="number" id="seuil" min="1" value="6"></label><p class="muted">L'étudiant est prévenu par email quand il atteint ce seuil.</p><button class="btn ghost">Enregistrer</button> <span id="ok" class="okmsg"></span></form></div>
+<form class="card" id="seuilF"><h2>Seuil d'absence</h2><label>Nombre maximal d'heures d'absence<input type="number" id="seuil" min="1" value="{{ seuil }}"></label><p class="muted">L'étudiant est prévenu par email quand il atteint ce seuil.</p><button class="btn ghost">Enregistrer</button> <span id="ok" class="okmsg"></span></form></div>
 <div class="card qrbig"><div id="empty"><h2>Aucune séance en cours</h2><p class="muted">Remplissez le formulaire pour afficher le QR.</p></div>
 <div id="liveon" hidden><h2 id="lt"></h2><div class="ring big"><div id="qr" class="qr"></div></div><p>Renouvellement dans <b id="qrt">10 s</b></p>
 <p class="count"><b id="pres">0</b> / <span id="tot">0</span> présents</p><div class="pbar"><i id="pb"></i></div><button class="btn ghost" id="fs">Afficher en plein écran</button><ul id="feed" class="feed" aria-live="polite"></ul><button class="btn danger" id="endS">Terminer la séance</button>

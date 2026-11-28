@@ -1,4 +1,4 @@
-"""Sessions de 2 h, chiffrement du gabarit facial, jetons QR signés, décorateur d'accès."""
+"""Sessions (2 h pour l'étudiant, 12 h pour l'enseignant et l'administrateur), chiffrement du gabarit facial, jetons QR signés, décorateur d'accès."""
 import os, uuid, calendar
 from datetime import timedelta
 from functools import wraps
@@ -25,7 +25,7 @@ def lire_jeton(t):
 def ouvrir_session(u):
     SessionActive.query.filter_by(utilisateur_id=u.id, active=True).update({"active": False})  # une seule session active
     s = SessionActive(utilisateur_id=u.id, jeton=uuid.uuid4().hex,
-                      expire_le=maintenant() + timedelta(hours=current_app.config["SESSION_HOURS"]))
+                      expire_le=maintenant() + timedelta(hours=current_app.config["SESSION_HOURS" if u.role == "etudiant" else "SESSION_HOURS_STAFF"]))
     db.session.add(s); db.session.commit()
     session.clear(); session["sid"] = s.jeton
     return s
@@ -66,6 +66,20 @@ def admin_requis(api=False):
                 if api: return (jsonify(ok=False, erreur="Session expirée. Reconnectez-vous."), 401) if not s else (jsonify(ok=False, erreur="Accès réservé à l'administrateur."), 403)
                 return redirect("/connexion")
             g.session_active, g.admin = s, s.utilisateur
+            return f(*a, **k)
+        return w
+    return deco
+
+def enseignant_requis(api=False):
+    """Réserve une route à l'enseignant : 401 sans session, 403 si la session est celle d'un autre rôle."""
+    def deco(f):
+        @wraps(f)
+        def w(*a, **k):
+            s = session_courante()
+            if not s or s.utilisateur.role != "enseignant":
+                if api: return (jsonify(ok=False, erreur="Session expirée. Reconnectez-vous."), 401) if not s else (jsonify(ok=False, erreur="Accès réservé à l'enseignant."), 403)
+                return redirect("/connexion")
+            g.session_active, g.enseignant = s, s.utilisateur
             return f(*a, **k)
         return w
     return deco

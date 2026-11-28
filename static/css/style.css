@@ -69,3 +69,4 @@ td button{background:none;border:0;color:var(--red);cursor:pointer;font:inherit}
 .kpis b{display:block;font:800 1.9rem "Bricolage Grotesque";color:var(--ink)}.trend{width:100%;max-width:520px;margin-top:.5rem}
 .res h2{font-size:1.8rem}
 .etu[hidden]{display:none}#toast.bad:before{content:"! ";color:var(--sun)}code{background:var(--line);padding:.1rem .4rem;border-radius:5px;user-select:all}
+td button.neutral{color:var(--teal)}

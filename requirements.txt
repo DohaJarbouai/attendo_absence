@@ -1,9 +1,12 @@
 Flask>=3.0
 Flask-SQLAlchemy>=3.1
+Flask-Mail>=0.10
 cryptography>=42
 PyMySQL>=1.1
 python-dotenv>=1.0
 pytest>=8
+# Test de charge (120 scans simultanés) : pip install locust
+# locust>=2.20
 # Reconnaissance faciale réelle (optionnel, nécessite cmake + dlib) :
 # face_recognition
 # numpy
