@@ -1,24 +1,578 @@
 {% extends "base.html" %}{% block page %}home{% endblock %}
+{% block title %}Attendo · Présences en classe{% endblock %}
+{% block nav %}
+<nav class="home-nav" aria-label="Navigation principale">
+  <a href="#fonctionnement">Fonctionnement</a>
+  <a href="#espaces">Nos espaces</a>
+</nav>
+<a class="home-sign-in" href="{{ url_for('etudiant.connexion') }}">Se connecter <span aria-hidden="true">↗</span></a>
+{% endblock %}
 {% block content %}
-<section class="hero wrap">
- <div><h1>L'appel de 120 étudiants, en quelques minutes.</h1>
- <p class="lead">Le QR de la séance change toutes les 10 secondes. Chaque étudiant prouve son identité par son visage avant de scanner.</p>
- <div class="row"><a class="btn big" href="/connexion">Se connecter</a><a class="btn ghost big" href="/inscription">Je suis étudiant, je m'inscris</a></div></div>
- <div class="qrcard"><div class="ring"><div id="qr" class="qr"></div></div><p>Prochain QR dans <b id="qrt">10 s</b></p><small>Aperçu en direct du QR affiché en salle</small><ul class="chips flow" aria-label="Parcours de l'étudiant"><li class="done">Connexion</li><li class="done">Visage reconnu</li><li class="now">Scan du QR</li></ul></div>
-</section>
-<section class="stats wrap"><div><b>10 s</b>durée de vie d'un QR</div><div><b>&lt; 3 s</b>pour enregistrer une présence</div><div><b>120</b>scans simultanés visés</div><div><b>2 h</b>de session, un seul appareil</div></section>
-<section class="wrap"><h2>Comment se déroule une séance</h2>
-<ol class="steps"><li><b>L'enseignant ouvre la séance</b>Il choisit les filières et l'horaire, le QR s'affiche.</li>
-<li><b>L'étudiant se connecte</b>Session de 2 heures, un seul appareil à la fois.</li>
-<li><b>Son visage est reconnu</b>Sans cette étape, l'écran de scan reste bloqué.</li>
-<li><b>Il scanne le QR</b>Présence enregistrée. Qui n'a pas scanné est marqué absent.</li></ol></section>
-<section class="wrap"><h2>Ce qui empêche la fraude</h2>
-<div class="grid3"><div class="card"><h3>QR photographié</h3><p>Il expire après 10 secondes et ne sert qu'une fois.</p></div>
-<div class="card"><h3>Téléphone prêté</h3><p>Le visage est vérifié avant chaque scan, avec détection du vivant.</p></div>
-<div class="card"><h3>Compte d'un camarade</h3><p>Une seule session active, limitée à 2 heures.</p></div></div></section>
-<section class="wrap"><h2>Accédez à votre espace</h2>
-<div class="grid3"><a class="card link" href="/etudiant"><h3>Étudiant</h3><p>Vérifier son visage et scanner le QR.</p></a>
-<a class="card link" href="/enseignant"><h3>Enseignant</h3><p>Créer une séance et afficher le QR.</p></a>
-<a class="card link" href="/admin"><h3>Administrateur</h3><p>Comptes, filières, historique, statistiques.</p></a></div></section>
-<footer class="wrap foot">Attendo · Elles Innovent · Projet de gestion de projet et génie logiciel</footer>
+<style>
+.lp{--night:#14112e;--deep:#201a4a;--lilac:#b9a8ff;--peach:#ffc9a3;--mint:#7df2d2;--paper:#f6f4ff;--ink:#1c1840;--mute:#5d5890;
+  font-family:"Instrument Sans",system-ui,sans-serif;color:var(--ink);background:var(--paper);line-height:1.6}
+.lp *{box-sizing:border-box}
+.lp h1,.lp h2,.lp h3{font-family:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;line-height:1.08;margin:0}
+.lp a{color:inherit}
+.lp :focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.lp .box{max-width:1080px;margin:0 auto;padding:0 24px}
+.lp section{padding:72px 0}
+
+/* ---------- INTRO GATE ---------- */
+#gate{position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at 50% 38%,#2a2160 0%,var(--night) 62%);color:var(--paper);
+  width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:24px;
+  display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:20px;overflow:auto;
+  transition:opacity .8s ease,transform .8s ease,filter .8s ease}
+#gate:not([open]){display:none}
+#gate.leaving{opacity:0;transform:scale(1.12);filter:blur(8px);pointer-events:none}
+#sky{position:absolute;inset:0;width:100%;height:100%}
+#sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:var(--paper);opacity:.15;animation:tw 3s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.12;transform:scale(1)}50%{opacity:.9;transform:scale(1.8)}}
+.avatar{position:relative;width:min(56vw,28vh,250px);aspect-ratio:300/360;z-index:1}
+.avatar svg{width:100%;height:100%;overflow:visible}
+.pt{animation:assemble 1.5s cubic-bezier(.2,.8,.2,1) var(--d) both}
+.pt circle{fill:var(--lilac);animation:tw 3.2s ease-in-out calc(var(--d) + 1.5s) infinite}
+.pt.warm circle{fill:var(--peach)}
+@keyframes assemble{from{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}to{transform:none;opacity:1}}
+.eye{fill:var(--paper);transform-box:fill-box;transform-origin:center;opacity:0;transition:opacity .5s}
+.s1 .eye{opacity:1;animation:blink 4s ease-in-out infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+.glint{fill:var(--night)}
+.smile{fill:none;stroke:var(--peach);stroke-width:3;stroke-linecap:round;stroke-dasharray:90;stroke-dashoffset:90;transition:stroke-dashoffset 1s ease .3s}
+.s1 .smile{stroke-dashoffset:0}
+.spark{fill:var(--peach);transform-box:fill-box;transform-origin:center;animation:spin 3.4s ease-in-out infinite}
+@keyframes spin{0%,100%{transform:scale(.3) rotate(0);opacity:.2}50%{transform:scale(1.15) rotate(90deg);opacity:1}}
+.scanline{opacity:0}
+.s2 .scanline{animation:sweep 1.9s ease-in-out 1 forwards}
+@keyframes sweep{0%{opacity:0;transform:translateY(0)}10%,90%{opacity:1}100%{opacity:0;transform:translateY(340px)}}
+.scan-frame path{fill:none;stroke:var(--mint);stroke-width:4;stroke-linecap:round;opacity:0;transition:opacity .5s}
+.s2 .scan-frame path{opacity:1}
+.ok{position:absolute;left:50%;bottom:-14px;transform:translate(-50%,8px);background:var(--mint);color:var(--night);font-weight:600;font-size:.85rem;
+  padding:6px 14px;border-radius:99px;opacity:0;transition:.5s;white-space:nowrap}
+.s3 .ok{opacity:1;transform:translate(-50%,0)}
+.cap{position:relative;z-index:1;min-height:3.2em;margin:18px 24px 0;text-align:center;font-family:"Bricolage Grotesque",sans-serif;font-weight:600;
+  font-size:clamp(1.2rem,3.4vw,1.7rem);max-width:30ch;transition:opacity .35s}
+.cap.out{opacity:0}
+.gate-actions{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:10px;min-height:92px}
+.enter{font:600 1.05rem "Instrument Sans",sans-serif;background:var(--paper);color:var(--night);border:0;border-radius:99px;padding:14px 34px;cursor:pointer;
+  visibility:hidden;opacity:0;transform:translateY(10px);pointer-events:none;transition:.6s}
+.s3 .enter{visibility:visible;opacity:1;transform:none;pointer-events:auto;animation:pulse 2.2s ease-in-out 1s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(185,168,255,.55)}50%{box-shadow:0 0 0 14px rgba(185,168,255,0)}}
+.skip{background:none;border:0;color:var(--lilac);font:500 .9rem "Instrument Sans",sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+
+/* ---------- SITE ---------- */
+body[data-page="home"] > .top {
+  --header-text: light-dark(#251948, #f4effc);
+  --header-muted: light-dark(#514366, #cfc2e5);
+  --header-tint: light-dark(#f2ecff, #2b2045);
+  --header-accent: light-dark(#5133a7, #ddceff);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: .65rem clamp(.55rem, 1.4vw, 1.15rem);
+  padding: .65rem max(1.25rem, calc((100% - 82rem) / 2));
+  background: light-dark(#fff, #171427);
+  border-color: light-dark(#e9e4f0, #312b45);
+}
+body[data-page="home"] > .top :focus-visible { outline-color: var(--header-accent); }
+body[data-page="home"] > .top .logo { justify-self: start; gap: .55rem; min-height: 44px; margin: 0; color: var(--header-text); letter-spacing: -.055em; }
+body[data-page="home"] > .top .logo i {
+  position: relative;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .6rem;
+  background: #251948;
+}
+body[data-page="home"] > .top .logo i::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 2px solid #bca7fd;
+  border-radius: 5px;
+  clip-path: polygon(0 0, 100% 0, 100% 33%, 67% 33%, 67% 67%, 100% 67%, 100% 100%, 0 100%, 0 67%, 33% 67%, 33% 33%, 0 33%);
+}
+body[data-page="home"] > .top .logo i::after {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  width: 9px;
+  height: 5px;
+  border: solid #9df0d4;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+body[data-page="home"] > .top .home-nav { justify-content: center; flex-wrap: wrap; gap: .3rem; }
+body[data-page="home"] > .top .home-nav a,
+body[data-page="home"] > .top .home-sign-in {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  padding: .55rem .85rem;
+  border-radius: .65rem;
+  color: var(--header-muted);
+  font-size: .94rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+body[data-page="home"] > .top .home-nav a:hover { background: var(--header-tint); color: var(--header-accent); }
+body[data-page="home"] > .top .home-sign-in {
+  justify-self: end;
+  background: var(--header-tint);
+  color: var(--header-accent);
+  white-space: nowrap;
+}
+body[data-page="home"] > .top .home-sign-in:hover { background: light-dark(#e7dcfc, #3d2d5e); }
+body[data-page="home"] > .top #theme {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: .65rem;
+  color: var(--header-muted);
+  cursor: pointer;
+}
+body[data-page="home"] > .top #theme:hover { background: var(--header-tint); color: var(--header-accent); }
+
+.lp .landing {
+  --home-bg: light-dark(#fbfafc, #161323);
+  --home-panel: light-dark(#fff, #211c32);
+  --home-text: light-dark(#1c1531, #f4effc);
+  --home-muted: light-dark(#575065, #c5bad6);
+  --home-border: light-dark(#e6e0ed, #3b3352);
+  --home-accent: light-dark(#5534b8, #c8b7ff);
+  --home-tint: light-dark(#f0eafd, #32264b);
+  background: var(--home-bg);
+  color: var(--home-text);
+}
+.landing :focus-visible { outline-color: var(--home-accent); }
+.landing .home-wrap { width: min(82rem, calc(100% - 2.5rem)); margin-inline: auto; }
+.home-hero-band {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: radial-gradient(ellipse at 85% 25%, #422877 0%, transparent 62%), #201435;
+  color: #fff;
+}
+.home-hero-band::before,
+.home-hero-band::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.home-hero-band::before {
+  z-index: -2;
+  inset: -12%;
+  background:
+    radial-gradient(ellipse 31% 16% at 11% 83%, #9060d755, transparent 80%),
+    radial-gradient(ellipse 32% 19% at 29% 88%, #794ac147, transparent 78%),
+    radial-gradient(ellipse 26% 14% at 51% 68%, #8356c646, transparent 78%),
+    radial-gradient(ellipse 25% 18% at 67% 23%, #a47de85e, transparent 77%),
+    radial-gradient(ellipse 32% 21% at 91% 17%, #9867df58, transparent 79%),
+    radial-gradient(ellipse 28% 17% at 87% 82%, #7f51bd63, transparent 78%);
+}
+.home-hero-band::after {
+  z-index: -1;
+  inset: -4%;
+  opacity: .62;
+  background:
+    radial-gradient(circle at 6% 18%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 11% 67%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 16% 11%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 19% 91%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 25% 24%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 31% 80%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 36% 12%, #e6d6ff 0 1.3px, transparent 2.5px),
+    radial-gradient(circle at 39% 59%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 44% 92%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 49% 25%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 52% 47%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 55% 72%, #e6d6ff 0 1.3px, transparent 2.5px),
+    radial-gradient(circle at 61% 11%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 67% 89%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 74% 8%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 86% 90%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 91% 11%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 96% 64%, #ad8de9 0 1px, transparent 2px);
+}
+.home-hero-band :focus-visible { outline-color: #9df0d4; }
+.lp .home-hero {
+  display: grid;
+  gap: clamp(1.7rem, 4vw, 4.5rem);
+  align-items: end;
+  padding-block: clamp(2.6rem, 6vw, 5rem);
+}
+.landing h1 {
+  font-size: clamp(2.7rem, 6.65vw, 6rem);
+  font-weight: 800;
+  letter-spacing: -.065em;
+  line-height: .99;
+}
+.landing h1 span { display: block; color: #bca7fd; }
+.home-intro > p {
+  max-width: 43ch;
+  margin: 1.2rem 0 1.45rem;
+  color: #e2d8f2;
+  font-size: clamp(1rem, 1.7vw, 1.18rem);
+}
+.home-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
+.landing .home-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  min-height: 48px;
+  padding: .65rem 1.1rem;
+  border: 1px solid #8674ab;
+  border-radius: .7rem;
+  background: transparent;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.landing .home-button-primary { background: #a4efd7; border-color: #a4efd7; color: #201435; }
+.landing .home-button:hover { border-color: #d9c9ff; background: #392657; transform: translateY(-2px); }
+.landing .home-button-primary:hover { background: #c5f9e8; border-color: #c5f9e8; }
+.home-demo {
+  display: flex;
+  align-items: end;
+  justify-content: flex-start;
+  min-width: 0;
+  padding: clamp(.85rem, 3vw, 2.15rem);
+  border-radius: 1.4rem;
+  background:
+    radial-gradient(ellipse at 100% 0%, #d0bdff 0%, transparent 65%),
+    repeating-linear-gradient(90deg, #4b2b8c22 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(0deg, #4b2b8c22 0 1px, transparent 1px 24px),
+    #a58ae8;
+}
+.home-terminal {
+  width: min(100%, 24rem);
+  margin: 0;
+  padding: clamp(.85rem, 2vw, 1.25rem);
+  border-radius: 1.15rem;
+  background: #211a36;
+  color: #fff;
+  box-shadow: 0 1.2rem 2.7rem #26174036;
+}
+.home-demo-heading, .home-timer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem 1rem; }
+.home-demo-heading { margin: 0 0 .9rem; }
+.home-demo-heading strong { font: 700 1.08rem "Bricolage Grotesque", system-ui, sans-serif; }
+.home-demo-heading small { padding: .2rem .55rem; border-radius: 99px; background: #423258; color: #f2e9ff; font-size: .78rem; }
+.landing .home-demo .ring {
+  --p: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 15rem);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  padding: 6px;
+  border-radius: 1rem;
+  background: conic-gradient(#90e7cb calc(var(--p) * 1turn), #473d5d 0);
+}
+.landing .home-demo .qr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 12px;
+  border-radius: .7rem;
+  background: #fff;
+  color: #33254e;
+  text-align: center;
+}
+.home-demo .qr :is(img, canvas) { display: block; max-width: 100%; height: auto; }
+.home-timer { margin: .9rem 0 0; color: #ded3f4; font-size: .9rem; }
+.home-timer b { color: #90e7cb; font-variant-numeric: tabular-nums; }
+
+.lp .home-section { padding-block: clamp(2.2rem, 5vw, 3.8rem); }
+.home-role-band { background: var(--home-tint); }
+.landing h2 {
+  margin-bottom: 1.45rem;
+  font-size: clamp(1.8rem, 4.1vw, 3.1rem);
+  letter-spacing: -.045em;
+  font-weight: 800;
+}
+.home-steps, .home-spaces { display: grid; gap: .8rem; }
+.home-steps { list-style: none; margin: 0; padding: 0; }
+.home-steps li, .landing .home-role {
+  min-width: 0;
+  padding: 1rem 0;
+}
+.home-steps li { border-top: 2px solid var(--home-border); }
+.home-step-number {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: .8rem;
+  border-radius: .55rem;
+  background: var(--home-tint);
+  color: var(--home-accent);
+  font-weight: 700;
+}
+.landing h3 { font-size: 1.15rem; font-weight: 800; }
+.home-steps p, .home-role p { margin: .4rem 0 0; color: var(--home-muted); }
+.landing .home-role {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .85rem;
+  padding: 1.15rem;
+  border-radius: .85rem;
+  background: var(--home-panel);
+  text-decoration: none;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.landing .home-role:hover { transform: translateY(-3px); box-shadow: 0 .5rem 1.25rem #21144224; }
+.home-role > span { color: var(--home-accent); font-size: 1.3rem; line-height: 1; }
+.home-footer { padding-block: 1.25rem; color: var(--home-muted); font-size: .9rem; }
+
+@keyframes home-arrival {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes home-cloud-drift {
+  from { transform: translate3d(-2%, 0, 0); }
+  to { transform: translate3d(3%, -3%, 0); }
+}
+@keyframes home-star-drift {
+  from { opacity: .45; transform: translate3d(0, 0, 0); }
+  to { opacity: .72; transform: translate3d(-1%, 1%, 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-enter .home-hero-band::before { animation: home-cloud-drift 22s ease-in-out infinite alternate; }
+  .home-enter .home-hero-band::after { animation: home-star-drift 13s ease-in-out infinite alternate; }
+  .home-enter .home-intro { animation: home-arrival .55s ease-out both; }
+  .home-enter .home-demo { animation: home-arrival .65s .1s ease-out both; }
+  .home-section.home-revealed:not(:focus-within) { animation: home-arrival .45s ease-out both; }
+}
+
+@media (min-width: 40rem) {
+  .home-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 52rem) {
+  .lp .home-hero { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); }
+  .home-demo { justify-content: flex-end; }
+  .home-spaces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 62rem) {
+  .home-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 39.99rem) {
+  body[data-page="home"] > .top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: .2rem;
+    padding-block: .55rem .25rem;
+    padding-inline: 1rem;
+  }
+  body[data-page="home"] > .top .logo { gap: .4rem; font-size: 1.28rem; }
+  body[data-page="home"] > .top .home-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: start;
+  }
+  body[data-page="home"] > .top .home-nav a { padding-inline: .55rem; }
+  body[data-page="home"] > .top .home-sign-in { padding-inline: .55rem; font-size: .875rem; }
+  body[data-page="home"] > .top .home-sign-in span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #gate *, #gate {animation:none!important;transition:none!important}
+  .landing .home-button, .landing .home-role { transition: none; }
+  .landing .home-button:hover, .landing .home-role:hover { transform: none; }
+}
+</style>
+
+<div class="lp">
+
+<!-- ===== INTRO : l'avatar qui scintille ===== -->
+<dialog id="gate" aria-label="Introduction Attendo">
+  <div id="sky" aria-hidden="true"></div>
+  <div class="avatar" aria-hidden="true">
+    <svg viewBox="0 0 300 360">
+      <g id="pts"></g>
+      <g class="eyes">
+        <ellipse class="eye" cx="112" cy="150" rx="13" ry="17"/><circle class="glint" cx="116" cy="144" r="4"/>
+        <ellipse class="eye" cx="188" cy="150" rx="13" ry="17"/><circle class="glint" cx="192" cy="144" r="4"/>
+      </g>
+      <path class="smile" d="M115 224 Q150 256 185 224"/>
+      <path class="spark" d="M255 60 L261 80 L281 86 L261 92 L255 112 L249 92 L229 86 L249 80Z"/>
+      <path class="spark" style="animation-delay:1.2s" d="M32 250 L36 262 L48 266 L36 270 L32 282 L28 270 L16 266 L28 262Z"/>
+      <g class="scan-frame"><path d="M44 70V44H70"/><path d="M256 70V44H230"/><path d="M44 290v26h26"/><path d="M256 290v26h-26"/></g>
+      <rect class="scanline" x="40" y="48" width="220" height="5" rx="3" fill="#7df2d2"/>
+    </svg>
+    <span class="ok">Visage reconnu</span>
+  </div>
+  <p class="cap" id="cap" aria-live="polite"></p>
+  <div class="gate-actions">
+    <button class="enter" id="enter" type="button">Entrer dans Attendo</button>
+    <button class="skip" id="skip" type="button" autofocus>Passer l'intro</button>
+  </div>
+</dialog>
+
+<!-- ===== SITE ===== -->
+<div class="landing">
+  <div class="home-hero-band">
+  <section class="home-hero home-wrap" aria-labelledby="home-title">
+    <div class="home-intro">
+      <h1 id="home-title">L’appel en classe, <span>en un scan.</span></h1>
+      <p>L’enseignant ouvre la séance. Les étudiants vérifient leur visage puis scannent le QR code pour enregistrer leur présence.</p>
+      <div class="home-actions">
+        <a class="home-button home-button-primary" id="home-login" href="{{ url_for('etudiant.connexion') }}">Se connecter <span aria-hidden="true">→</span></a>
+        <a class="home-button" href="{{ url_for('register') }}">Créer un compte étudiant</a>
+      </div>
+    </div>
+    <div class="home-demo">
+      <figure class="home-terminal">
+        <figcaption class="home-demo-heading">
+          <strong>QR de séance</strong>
+          <small>Démonstration</small>
+        </figcaption>
+        <div class="ring" aria-hidden="true"><div id="qr" class="qr"><small>QR de démonstration</small></div></div>
+        <p class="home-timer"><span>Prochain QR dans</span><b id="qrt">10 s</b></p>
+      </figure>
+    </div>
+  </section>
+  </div>
+
+  <section class="home-section home-wrap" id="fonctionnement" aria-labelledby="home-flow-title">
+    <h2 id="home-flow-title">Comment se déroule l’appel</h2>
+    <ol class="home-steps" role="list">
+      <li>
+        <span class="home-step-number" aria-hidden="true">1</span>
+        <h3>Ouvrir la séance</h3>
+        <p>L’enseignant choisit les filières et l’horaire, puis affiche le QR code.</p>
+      </li>
+      <li>
+        <span class="home-step-number" aria-hidden="true">2</span>
+        <h3>Se connecter</h3>
+        <p>L’étudiant ouvre une session de deux heures, sur un seul appareil à la fois.</p>
+      </li>
+      <li>
+        <span class="home-step-number" aria-hidden="true">3</span>
+        <h3>Vérifier son visage</h3>
+        <p>L’étudiant suit les consignes à l’écran pour accéder au scanner.</p>
+      </li>
+      <li>
+        <span class="home-step-number" aria-hidden="true">4</span>
+        <h3>Scanner le QR code</h3>
+        <p>Le QR se renouvelle toutes les dix secondes. Une présence est enregistrée par séance.</p>
+      </li>
+    </ol>
+  </section>
+
+  <div class="home-role-band">
+  <section class="home-section home-wrap" id="espaces" aria-labelledby="home-spaces-title">
+    <h2 id="home-spaces-title">Accédez à votre espace</h2>
+    <div class="home-spaces">
+      <a class="home-role" href="{{ url_for('etudiant.espace') }}">
+        <div><h3>Étudiant</h3><p>Enregistrer ma présence et consulter mon historique.</p></div>
+        <span aria-hidden="true">→</span>
+      </a>
+      <a class="home-role" href="{{ url_for('enseignant.page') }}">
+        <div><h3>Enseignant</h3><p>Ouvrir une séance et suivre les présences en direct.</p></div>
+        <span aria-hidden="true">→</span>
+      </a>
+      <a class="home-role" href="{{ url_for('administration.page') }}">
+        <div><h3>Administration</h3><p>Gérer les comptes, les filières et les rapports d’absence.</p></div>
+        <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <footer class="home-footer home-wrap">Attendo · Elles Innovent · Projet de gestion de projet et génie logiciel</footer>
+</div>
+</div>
+
+<script>
+(function(){
+  var gate=document.getElementById('gate');
+  var landing=document.querySelector('.landing');
+  var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function animateLanding(){
+    if(reduced) return;
+    landing.classList.add('home-enter');
+    if(!('IntersectionObserver' in window)) return;
+    var observer=new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if(!entry.isIntersecting) return;
+        entry.target.classList.add('home-revealed');
+        observer.unobserve(entry.target);
+      });
+    },{threshold:.16});
+    landing.querySelectorAll('.home-section').forEach(function(section){observer.observe(section);});
+  }
+  if(!gate || typeof gate.showModal!=='function'){ animateLanding(); return; }
+
+  // 1. ciel étoilé
+  var sky=document.getElementById('sky'),i,s;
+  for(i=0;i<70;i++){
+    s=document.createElement('i');
+    s.style.left=Math.random()*100+'%'; s.style.top=Math.random()*100+'%';
+    s.style.animationDelay=(Math.random()*3)+'s';
+    s.style.animationDuration=(2+Math.random()*3)+'s';
+    sky.appendChild(s);
+  }
+
+  // 2. avatar fait d'étoiles : contour du visage + épaules
+  var NS='http://www.w3.org/2000/svg', pts=document.getElementById('pts'), n=0;
+  function dot(x,y,r,warm){
+    var c=document.createElementNS(NS,'circle'), w=document.createElementNS(NS,'g');
+    c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',r);
+    w.setAttribute('class','pt'+(warm?' warm':''));
+    w.style.setProperty('--dx',(Math.random()*500-250)+'px');
+    w.style.setProperty('--dy',(Math.random()*500-250)+'px');
+    w.style.setProperty('--d',(n++*0.012)+'s');
+    w.appendChild(c); pts.appendChild(w);
+  }
+  for(i=0;i<72;i++){                     // ovale du visage
+    var a=i/72*Math.PI*2;
+    dot(150+Math.cos(a)*92,150+Math.sin(a)*112,i%6===0?4:2.4,i%9===0);
+  }
+  for(i=0;i<22;i++){                     // épaules
+    var t=i/21;
+    dot(52+t*196,330-Math.sin(t*Math.PI)*34,2.2,false);
+  }
+  for(i=0;i<14;i++){                     // front, quelques étoiles pêche
+    dot(110+Math.random()*80,80+Math.random()*30,1.8,true);
+  }
+
+  // 3. déroulé façon vidéo
+  var cap=document.getElementById('cap'), enter=document.getElementById('enter'), skip=document.getElementById('skip');
+  var timers=[], closed=false;
+  function say(t){ cap.classList.add('out'); at(300,function(){cap.textContent=t;cap.classList.remove('out');}); }
+  function at(ms,fn){ timers.push(setTimeout(fn,ms)); }
+  function ready(){ gate.classList.add('s1','s2','s3'); enter.focus({preventScroll:true}); }
+  function close(){
+    if(closed) return; closed=true;
+    timers.forEach(clearTimeout);
+    gate.classList.add('leaving');
+    if(reduced){ finish(); }else{ setTimeout(finish,850); }
+  }
+  var previousOverflow=document.documentElement.style.overflow;
+  function finish(){
+    gate.close();
+    document.documentElement.style.overflow=previousOverflow;
+    animateLanding();
+    document.getElementById('home-login').focus({preventScroll:true});
+  }
+
+  gate.showModal();
+  document.documentElement.style.overflow='hidden';
+  if(reduced){ cap.textContent="Bienvenue sur Attendo. Votre visage vous ouvre la porte."; ready(); }
+  else{
+    cap.textContent='Bonjour.';
+    at(1400,function(){ gate.classList.add('s1'); say("Voici Attendo."); });
+    at(3400,function(){ say("Ici, votre visage est votre signature."); });
+    at(5000,function(){ gate.classList.add('s2'); say("Un scan, un QR, une présence."); });
+    at(7000,function(){ gate.classList.add('s3'); say("Prêt ? On entre."); enter.focus({preventScroll:true}); });
+  }
+  enter.addEventListener('click',close);
+  skip.addEventListener('click',close);
+  gate.addEventListener('cancel',function(e){ e.preventDefault(); close(); });
+})();
+</script>
 {% endblock %}
