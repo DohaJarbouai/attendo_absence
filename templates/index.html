@@ -4,8 +4,8 @@
 <nav class="home-nav" aria-label="Navigation principale">
   <a href="#fonctionnement">Fonctionnement</a>
   <a href="#espaces">Nos espaces</a>
-  <a href="{{ url_for('etudiant.connexion') }}">Se connecter</a>
 </nav>
+<a class="home-sign-in" href="{{ url_for('etudiant.connexion') }}">Se connecter <span aria-hidden="true">↗</span></a>
 {% endblock %}
 {% block content %}
 <style>
@@ -62,13 +62,19 @@
 
 /* ---------- SITE ---------- */
 body[data-page="home"] > .top {
-  justify-content: initial;
-  gap: clamp(.65rem, 2vw, 1.5rem);
+  --header-text: light-dark(#251948, #f4effc);
+  --header-muted: light-dark(#514366, #cfc2e5);
+  --header-tint: light-dark(#f2ecff, #2b2045);
+  --header-accent: light-dark(#5133a7, #ddceff);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: .65rem clamp(.55rem, 1.4vw, 1.15rem);
   padding: .65rem max(1.25rem, calc((100% - 82rem) / 2));
   background: light-dark(#fff, #171427);
   border-color: light-dark(#e9e4f0, #312b45);
 }
-body[data-page="home"] > .top .logo { margin-right: auto; gap: .55rem; align-self: center; min-height: 44px; letter-spacing: -.055em; }
+body[data-page="home"] > .top :focus-visible { outline-color: var(--header-accent); }
+body[data-page="home"] > .top .logo { justify-self: start; gap: .55rem; min-height: 44px; margin: 0; color: var(--header-text); letter-spacing: -.055em; }
 body[data-page="home"] > .top .logo i {
   position: relative;
   width: 2rem;
@@ -95,10 +101,37 @@ body[data-page="home"] > .top .logo i::after {
   border-width: 0 0 2px 2px;
   transform: rotate(-45deg);
 }
-body[data-page="home"] > .top .home-nav { gap: clamp(.75rem, 3vw, 1.75rem); }
-body[data-page="home"] > .top .home-nav a { padding-block: .6rem; font-size: .95rem; font-weight: 600; }
-body[data-page="home"] > .top .home-nav a:hover { text-decoration: underline; text-underline-offset: .22em; }
-body[data-page="home"] #theme { min-width: 44px; min-height: 44px; cursor: pointer; }
+body[data-page="home"] > .top .home-nav { justify-content: center; flex-wrap: wrap; gap: .3rem; }
+body[data-page="home"] > .top .home-nav a,
+body[data-page="home"] > .top .home-sign-in {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  padding: .55rem .85rem;
+  border-radius: .65rem;
+  color: var(--header-muted);
+  font-size: .94rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+body[data-page="home"] > .top .home-nav a:hover { background: var(--header-tint); color: var(--header-accent); }
+body[data-page="home"] > .top .home-sign-in {
+  justify-self: end;
+  background: var(--header-tint);
+  color: var(--header-accent);
+  white-space: nowrap;
+}
+body[data-page="home"] > .top .home-sign-in:hover { background: light-dark(#e7dcfc, #3d2d5e); }
+body[data-page="home"] > .top #theme {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: .65rem;
+  color: var(--header-muted);
+  cursor: pointer;
+}
+body[data-page="home"] > .top #theme:hover { background: var(--header-tint); color: var(--header-accent); }
 
 .lp .landing {
   --home-bg: light-dark(#fbfafc, #161323);
@@ -114,8 +147,52 @@ body[data-page="home"] #theme { min-width: 44px; min-height: 44px; cursor: point
 .landing :focus-visible { outline-color: var(--home-accent); }
 .landing .home-wrap { width: min(82rem, calc(100% - 2.5rem)); margin-inline: auto; }
 .home-hero-band {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   background: radial-gradient(ellipse at 85% 25%, #422877 0%, transparent 62%), #201435;
   color: #fff;
+}
+.home-hero-band::before,
+.home-hero-band::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.home-hero-band::before {
+  z-index: -2;
+  inset: -12%;
+  background:
+    radial-gradient(ellipse 31% 16% at 11% 83%, #9060d755, transparent 80%),
+    radial-gradient(ellipse 32% 19% at 29% 88%, #794ac147, transparent 78%),
+    radial-gradient(ellipse 26% 14% at 51% 68%, #8356c646, transparent 78%),
+    radial-gradient(ellipse 25% 18% at 67% 23%, #a47de85e, transparent 77%),
+    radial-gradient(ellipse 32% 21% at 91% 17%, #9867df58, transparent 79%),
+    radial-gradient(ellipse 28% 17% at 87% 82%, #7f51bd63, transparent 78%);
+}
+.home-hero-band::after {
+  z-index: -1;
+  inset: -4%;
+  opacity: .62;
+  background:
+    radial-gradient(circle at 6% 18%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 11% 67%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 16% 11%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 19% 91%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 25% 24%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 31% 80%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 36% 12%, #e6d6ff 0 1.3px, transparent 2.5px),
+    radial-gradient(circle at 39% 59%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 44% 92%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 49% 25%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 52% 47%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 55% 72%, #e6d6ff 0 1.3px, transparent 2.5px),
+    radial-gradient(circle at 61% 11%, #ad8de9 0 1px, transparent 2px),
+    radial-gradient(circle at 67% 89%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 74% 8%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 86% 90%, #ba9ff2 0 1px, transparent 2px),
+    radial-gradient(circle at 91% 11%, #d9c5ff 0 1px, transparent 2.2px),
+    radial-gradient(circle at 96% 64%, #ad8de9 0 1px, transparent 2px);
 }
 .home-hero-band :focus-visible { outline-color: #9df0d4; }
 .lp .home-hero {
@@ -257,7 +334,17 @@ body[data-page="home"] #theme { min-width: 44px; min-height: 44px; cursor: point
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes home-cloud-drift {
+  from { transform: translate3d(-2%, 0, 0); }
+  to { transform: translate3d(3%, -3%, 0); }
+}
+@keyframes home-star-drift {
+  from { opacity: .45; transform: translate3d(0, 0, 0); }
+  to { opacity: .72; transform: translate3d(-1%, 1%, 0); }
+}
 @media (prefers-reduced-motion: no-preference) {
+  .home-enter .home-hero-band::before { animation: home-cloud-drift 22s ease-in-out infinite alternate; }
+  .home-enter .home-hero-band::after { animation: home-star-drift 13s ease-in-out infinite alternate; }
   .home-enter .home-intro { animation: home-arrival .55s ease-out both; }
   .home-enter .home-demo { animation: home-arrival .65s .1s ease-out both; }
   .home-section.home-revealed:not(:focus-within) { animation: home-arrival .45s ease-out both; }
@@ -275,7 +362,21 @@ body[data-page="home"] #theme { min-width: 44px; min-height: 44px; cursor: point
   .home-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 39.99rem) {
-  body[data-page="home"] .home-nav a[href^="#"] { display: none; }
+  body[data-page="home"] > .top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: .2rem;
+    padding-block: .55rem .25rem;
+    padding-inline: 1rem;
+  }
+  body[data-page="home"] > .top .logo { gap: .4rem; font-size: 1.28rem; }
+  body[data-page="home"] > .top .home-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: start;
+  }
+  body[data-page="home"] > .top .home-nav a { padding-inline: .55rem; }
+  body[data-page="home"] > .top .home-sign-in { padding-inline: .55rem; font-size: .875rem; }
+  body[data-page="home"] > .top .home-sign-in span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   #gate *, #gate {animation:none!important;transition:none!important}
