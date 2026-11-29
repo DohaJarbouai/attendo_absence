@@ -1,0 +1,16 @@
+# MySQL local : docker compose up -d   (le schéma est créé au premier démarrage)
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root_pwd
+      MYSQL_DATABASE: attendo
+      MYSQL_USER: root
+      MYSQL_PASSWORD: 
+    ports: ["3306:3306"]
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - attendo_data:/var/lib/mysql
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck: {test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_pwd"], interval: 5s, retries: 10}
+volumes: {attendo_data: {}}

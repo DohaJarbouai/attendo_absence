@@ -1,0 +1,127 @@
+﻿{% extends "base.html" %}
+{% block title %}Administration · Attendo{% endblock %}
+{% block page %}admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">{% endblock %}
+{% block nav %}<nav aria-label="Compte administrateur"><a href="{{ url_for('etudiant.deconnexion') }}">Se déconnecter</a></nav>{% endblock %}
+{% block qr_scripts %}{% endblock %}
+
+{% macro icon(path) -%}
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>
+{%- endmacro %}
+
+{% block content %}
+<div class="admin-shell">
+  <header class="admin-hero">
+    <div>
+      <h1>Administration</h1>
+      <p>Gérez les comptes, les filières et le suivi des présences.</p>
+    </div>
+    <div class="admin-hero-art" aria-hidden="true">
+      <i></i><i></i><i></i>
+      {{ icon('M7 3H5a2 2 0 0 0-2 2v2m14-4h2a2 2 0 0 1 2 2v2M3 17v2a2 2 0 0 0 2 2h2m10 0h2a2 2 0 0 0 2-2v-2M7.5 12l3 3 6-6') }}
+    </div>
+  </header>
+
+  <dl class="admin-metrics" id="kpis" aria-label="Indicateurs d’administration" aria-busy="true">
+    <div><dt>Étudiants inscrits</dt><dd>—</dd></div>
+    <div><dt>Séances ce mois</dt><dd>—</dd></div>
+    <div><dt>Taux d’absence moyen</dt><dd>—</dd></div>
+    <div><dt>Alertes de seuil</dt><dd>—</dd></div>
+  </dl>
+  <p class="admin-error" id="admin-metric-error" role="status" hidden></p>
+
+  <div class="admin-workspace">
+    <div class="admin-tabs" role="tablist" aria-label="Navigation de l’administration">
+      <button type="button" role="tab" aria-selected="true" aria-controls="t-users" id="admin-tab-users" data-tab="t-users">{{ icon('M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8m7 0a4 4 0 0 1 0 8') }} Comptes</button>
+      <button type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="t-fil" id="admin-tab-fil" data-tab="t-fil">{{ icon('M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5') }} Filières</button>
+      <button type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="t-hist" id="admin-tab-hist" data-tab="t-hist">{{ icon('M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h4') }} Historique</button>
+      <button type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="t-stat" id="admin-tab-stat" data-tab="t-stat">{{ icon('M4 4v16h16M8 15v-3m4 3V9m4 6V6') }} Statistiques</button>
+    </div>
+
+    <section class="admin-panel" id="t-users" role="tabpanel" aria-labelledby="admin-tab-users" tabindex="0">
+      <div class="admin-panel-header">
+        <h2>Comptes utilisateurs</h2>
+        <button type="button" class="btn admin-primary" id="addU">{{ icon('M12 5v14M5 12h14') }} Ajouter un compte</button>
+      </div>
+      <div class="admin-filters">
+        <label class="admin-search">Rechercher un compte<input type="search" id="admin-user-search" placeholder="Nom, email ou matricule"></label>
+        <label>Rôle<select id="admin-user-role"><option value="">Tous les rôles</option><option value="etudiant">Étudiants</option><option value="enseignant">Enseignants</option><option value="administrateur">Administrateurs</option></select></label>
+      </div>
+      <div id="pw" class="admin-notice" hidden>
+        <p id="admin-credential"></p>
+        <button id="admin-dismiss" type="button" class="btn admin-secondary">Masquer</button>
+      </div>
+      <p id="admin-user-count" class="admin-result" role="status"></p>
+      <div class="admin-table admin-users">
+        <table><thead><tr><th scope="col">Compte</th><th scope="col">Rôle</th><th scope="col">Filière</th><th scope="col">Actions</th></tr></thead><tbody id="ub"><tr><td colspan="4">Chargement…</td></tr></tbody></table>
+      </div>
+      <div class="admin-pagination" id="admin-user-pages" hidden>
+        <button type="button" class="btn admin-secondary" id="admin-user-prev">Précédent</button><span id="admin-user-page"></span><button type="button" class="btn admin-secondary" id="admin-user-next">Suivant</button>
+      </div>
+    </section>
+
+    <section class="admin-panel" id="t-fil" role="tabpanel" aria-labelledby="admin-tab-fil" tabindex="0" hidden>
+      <div class="admin-panel-header">
+        <h2>Filières</h2>
+        <button type="button" class="btn admin-primary" id="admin-add-filiere">{{ icon('M12 5v14M5 12h14') }} Ajouter une filière</button>
+      </div>
+      <p id="admin-filiere-count" class="admin-result" role="status"></p>
+      <div class="admin-table admin-filieres"><table><thead><tr><th scope="col">Filière</th><th scope="col">Étudiants</th><th scope="col">Actions</th></tr></thead><tbody id="fb"><tr><td colspan="3">Chargement…</td></tr></tbody></table></div>
+    </section>
+
+    <section class="admin-panel" id="t-hist" role="tabpanel" aria-labelledby="admin-tab-hist" tabindex="0" hidden>
+      <div class="admin-panel-header">
+        <h2>Historique des présences</h2>
+        <button type="button" class="btn admin-secondary" id="csv">{{ icon('M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4') }} Exporter en CSV</button>
+      </div>
+      <div class="admin-filters admin-history-filters">
+        <label class="admin-search">Étudiant<input type="search" id="hq" placeholder="Nom ou matricule"></label>
+        <label>Filière<select id="hf"><option value="">Toutes les filières</option></select></label>
+        <label>Statut<select id="hs"><option value="">Tous les statuts</option><option value="absent">Absents</option><option value="present">Présents</option></select></label>
+        <label>Du<input type="date" id="hd1"></label>
+        <label>Au<input type="date" id="hd2"></label>
+      </div>
+      <p id="admin-history-error" class="admin-error" role="alert" hidden></p>
+      <div class="admin-table admin-history"><table><thead><tr><th scope="col">Séance</th><th scope="col">Étudiant</th><th scope="col">Filière</th><th scope="col">Statut</th></tr></thead><tbody id="hb"><tr><td colspan="4">Chargement…</td></tr></tbody></table></div>
+      <div class="admin-pagination"><button type="button" class="btn admin-secondary" id="hprev" disabled>Précédent</button><span id="hp" role="status"></span><button type="button" class="btn admin-secondary" id="hnext" disabled>Suivant</button></div>
+    </section>
+
+    <section class="admin-panel" id="t-stat" role="tabpanel" aria-labelledby="admin-tab-stat" tabindex="0" hidden>
+      <div class="admin-panel-header"><h2>Statistiques d’absence</h2></div>
+      <div class="admin-charts">
+        <section aria-labelledby="admin-weekly-title"><h3 id="admin-weekly-title">Évolution hebdomadaire</h3><div id="tr"><p>Chargement…</p></div></section>
+        <section aria-labelledby="admin-rate-title"><h3 id="admin-rate-title">Taux par filière</h3><div id="sb"><p>Chargement…</p></div></section>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="admin-user-dialog" class="admin-dialog" aria-labelledby="admin-user-title">
+    <form id="uf">
+      <h2 id="admin-user-title">Ajouter un compte</h2>
+      <div class="admin-fields">
+        <label>Prénom<input name="p" required maxlength="60" autofocus></label>
+        <label>Nom<input name="n" required maxlength="60"></label>
+        <label>Email<input type="email" name="e" required maxlength="120"></label>
+        <label>Rôle<select name="r"><option value="enseignant">Enseignant</option><option value="etudiant">Étudiant</option><option value="administrateur">Administrateur</option></select></label>
+        <label class="etu">Matricule<input name="m" maxlength="30"></label>
+        <label class="etu">Filière<select name="f"></select></label>
+        <label class="admin-full">Mot de passe <input type="password" name="pw" minlength="8" autocomplete="new-password" aria-describedby="pwl"><small id="pwl">Facultatif. Un mot de passe temporaire sera généré si le champ reste vide.</small></label>
+      </div>
+      <p id="admin-user-error" class="admin-error" role="alert"></p>
+      <div class="admin-dialog-actions"><button type="button" class="btn admin-secondary" id="ucancel">Annuler</button><button type="submit" class="btn admin-primary" id="usave">Créer le compte</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="admin-filiere-dialog" class="admin-dialog" aria-labelledby="admin-filiere-title">
+    <form id="ff">
+      <h2 id="admin-filiere-title">Ajouter une filière</h2>
+      <div class="admin-fields">
+        <label>Code<input name="c" required minlength="2" maxlength="10" placeholder="Ex. IL1" autofocus></label>
+        <label>Nom de la filière<input name="n" required minlength="2" maxlength="80"></label>
+      </div>
+      <p id="admin-filiere-error" class="admin-error" role="alert"></p>
+      <div class="admin-dialog-actions"><button type="button" class="btn admin-secondary" id="fcancel">Annuler</button><button type="submit" class="btn admin-primary" id="fsave">Ajouter la filière</button></div>
+    </form>
+  </dialog>
+</div>
+{% endblock %}

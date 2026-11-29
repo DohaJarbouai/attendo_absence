@@ -1,0 +1,15 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Attendo{% endblock %}</title>
+<script>try{document.documentElement.dataset.theme=localStorage.th||""}catch(e){}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=2) }}">
+{% block head %}{% endblock %}</head>
+<body data-page="{% block page %}{% endblock %}">
+<header class="top"><a class="logo" href="/"><i></i>Attendo</a>
+{% block nav %}<nav><a href="/connexion">Se connecter</a><a class="btn" href="/inscription">Créer mon compte</a></nav>{% endblock %}<button id="theme" class="ico" aria-label="Changer de thème clair ou sombre">◐</button></header>
+<main>{% block content %}{% endblock %}</main>
+{% block qr_scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+{% endblock %}
+<script src="{{ url_for('static', filename='js/app.js', v=9) }}"></script></body></html>

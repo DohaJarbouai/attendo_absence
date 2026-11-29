@@ -1,0 +1,171 @@
+﻿{% extends "base.html" %}
+{% block title %}Espace enseignant · Attendo{% endblock %}
+{% block page %}teacher{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher.css') }}">{% endblock %}
+{% block nav %}<nav aria-label="Compte enseignant"><a href="{{ url_for('etudiant.deconnexion') }}">Se déconnecter</a></nav>{% endblock %}
+{% block qr_scripts %}<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>{% endblock %}
+
+{% macro options_filiere(avec_effectif=false) %}
+  {% for f in filieres %}
+    <option value="{{ f.code }}">{{ f.code }} · {{ f.nom }}{% if avec_effectif %} ({{ f.n }} étudiant{{ 's' if f.n != 1 }}){% endif %}</option>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+<div class="teacher-shell">
+  <header class="teacher-hero">
+    <div>
+      <p class="teacher-eyebrow">Espace enseignant</p>
+      <h1>Bonjour {{ prenom }} {{ nom }}</h1>
+      <p class="teacher-intro">Lancez votre séance et suivez les présences de vos étudiants.</p>
+    </div>
+    <nav class="teacher-links" aria-label="Sections du tableau de bord">
+      <a href="#enseignant-seance">Séance</a>
+      <a href="#enseignant-absences">Absences</a>
+      <a href="#enseignant-justificatifs">Justificatifs{% if demandes_justificatifs %} <span>{{ demandes_justificatifs|length }}</span>{% endif %}</a>
+    </nav>
+  </header>
+
+  <div class="teacher-grid" id="enseignant-seance">
+    <section class="teacher-card teacher-stage" aria-labelledby="teacher-stage-title">
+      <div class="teacher-card-head">
+        <h2 id="teacher-stage-title" tabindex="-1">Pointage de la séance</h2>
+        <span class="teacher-state" id="teacher-state" role="status" data-state="idle">Chargement…</span>
+      </div>
+      <div id="empty" class="teacher-idle">
+        <div class="teacher-idle-copy">
+          <h3>Aucune séance en cours</h3>
+          <p>Après le lancement d’une séance, le QR à projeter et les premiers pointages s’affichent ici.</p>
+          <a class="btn teacher-mint" href="#teacher-setup">Préparer la séance <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="teacher-scanner" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 9H9v14m32-14h14v14M9 41v14h14m32-14v14H41"/>
+            <path d="M22 22h7v7h-7zm13 0h7v7h-7zM22 35h7v7h-7zm13 0h7m-7 7h7m0-7v7"/>
+          </svg>
+        </div>
+      </div>
+
+      <div id="liveon" hidden>
+        <h3 id="lt" class="teacher-session-title"></h3>
+        <div class="teacher-live">
+          <section id="qr-panel" class="teacher-project" aria-label="QR à projeter">
+            <div id="qr" class="teacher-code" role="img" aria-label="QR de la séance"></div>
+            <p id="teacher-qr-status">Chargement du QR…</p>
+            <p id="teacher-qr-clock" hidden>Nouveau QR dans <b id="qrt">10 s</b></p>
+            <button type="button" class="btn teacher-stage-button" id="fs" hidden>Projeter le QR <span aria-hidden="true">↗</span></button>
+          </section>
+          <div class="teacher-live-data">
+            <div id="teacher-present" class="teacher-count" role="status" aria-atomic="true"><b id="pres">0</b> <span>/ <span id="tot">0</span> étudiants présents</span></div>
+            <progress id="pb" value="0" max="1" aria-label="Proportion d’étudiants présents"></progress>
+            <h4>Derniers pointages</h4>
+            <p id="teacher-feed-empty">Aucune présence enregistrée.</p>
+            <ul id="feed" class="teacher-feed"></ul>
+            <button type="button" class="btn teacher-stage-button teacher-end" id="endS">Terminer la séance</button>
+          </div>
+        </div>
+        <div id="abs" class="teacher-absent" hidden>
+          <h4>Bilan des absents</h4>
+          <ul id="abl"></ul>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="teacher-projection" class="teacher-projection" aria-label="Projection du QR de la séance">
+      <div class="teacher-projection-actions">
+        <button type="button" class="btn teacher-stage-button" id="teacher-fullscreen" hidden>Plein écran</button>
+        <form method="dialog"><button type="submit" class="btn teacher-stage-button" autofocus>Quitter la projection</button></form>
+      </div>
+    </dialog>
+
+    <form class="teacher-card teacher-setup" id="seanceF" aria-labelledby="teacher-setup">
+      <h2 id="teacher-setup" tabindex="-1">Nouvelle séance</h2>
+      <label>Filière principale
+        <select name="filiere" required>
+          <option value="">Choisir une filière</option>
+          {{ options_filiere(true) }}
+        </select>
+      </label>
+      <label>Seconde filière <span class="teacher-hint">Facultatif</span>
+        <select name="filiere2">
+          <option value="">Aucune</option>
+          {{ options_filiere(true) }}
+        </select>
+      </label>
+      {% if not filieres %}<p class="teacher-hint">Demandez à l’administrateur de créer une filière.</p>{% endif %}
+      <label>Date <input type="date" name="date" required></label>
+      <div class="teacher-hours">
+        <label>Début <input type="time" name="debut" value="08:30" required></label>
+        <label>Fin <input type="time" name="fin" value="10:30" required></label>
+      </div>
+      <p class="err" id="e1" role="alert"></p>
+      <p id="teacher-setup-note" class="teacher-hint" hidden>Terminez la séance ouverte avant d’en lancer une autre.</p>
+      <button class="btn teacher-primary" id="teacher-start" type="submit"{% if not filieres %} disabled{% endif %}>Lancer la séance</button>
+    </form>
+
+    <section class="teacher-card teacher-history" id="enseignant-absences" aria-labelledby="ens-historique-titre">
+      <h2 id="ens-historique-titre">Absences par filière</h2>
+      <div class="teacher-filter">
+        <label>Filière
+          <select id="ens-filiere">
+            {% if filieres %}{{ options_filiere() }}{% else %}<option value="">Aucune filière</option>{% endif %}
+          </select>
+        </label>
+        <button type="button" class="btn teacher-secondary" id="ens-actualiser">Actualiser</button>
+      </div>
+      <p id="ens-erreur" class="err" role="alert" hidden></p>
+      <div class="kpis" id="ens-stats"></div>
+      <h3 id="teacher-history-title">Historique des absences</h3>
+      <div class="teacher-table">
+        <table>
+          <thead><tr><th scope="col">Date</th><th scope="col">Horaire</th><th scope="col">Étudiant</th><th scope="col">Matricule</th><th scope="col">Durée</th></tr></thead>
+          <tbody id="ens-historique"><tr><td colspan="5">Chargement…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="teacher-pagination" id="ens-navigation" hidden>
+        <button type="button" class="btn teacher-secondary" id="ens-precedent">Précédent</button>
+        <span id="ens-pagination" role="status"></span>
+        <button type="button" class="btn teacher-secondary" id="ens-suivant">Suivant</button>
+      </div>
+    </section>
+
+    <div class="teacher-side">
+      <section class="teacher-card" id="enseignant-justificatifs" aria-labelledby="justificatifs-titre">
+        <div class="teacher-card-head">
+          <h2 id="justificatifs-titre">Justificatifs d’absence</h2>
+          {% if demandes_justificatifs %}<span class="teacher-badge">{{ demandes_justificatifs|length }} à traiter</span>{% endif %}
+        </div>
+        {% for categorie, message in get_flashed_messages(with_categories=true, category_filter=['justificatif-ok', 'justificatif-erreur']) %}
+        <p class="{{ 'err' if categorie == 'justificatif-erreur' else 'okmsg' }}" role="{{ 'alert' if categorie == 'justificatif-erreur' else 'status' }}">{{ message }}</p>
+        {% endfor %}
+        {% if demandes_justificatifs %}
+        <ul class="teacher-documents">
+          {% for presence_id, prenom_etudiant, nom_etudiant, jour, heure in demandes_justificatifs %}
+          <li>
+            <strong>{{ prenom_etudiant }} {{ nom_etudiant }}</strong>
+            <p class="teacher-hint">{{ jour.strftime('%d/%m/%Y') }} à {{ heure.strftime('%H:%M') }}</p>
+            <a href="{{ url_for('justificatifs.document_enseignant', presence_id=presence_id) }}" aria-label="Télécharger le justificatif de {{ prenom_etudiant }} {{ nom_etudiant }} pour le {{ jour.strftime('%d/%m/%Y') }}">Télécharger le document</a>
+            <form class="teacher-decisions" method="post" action="{{ url_for('justificatifs.decider', presence_id=presence_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ justificatif_csrf }}">
+              <button class="btn teacher-primary" type="submit" name="decision" value="accepte">Accepter</button>
+              <button class="btn teacher-secondary" type="submit" name="decision" value="refuse">Refuser</button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="teacher-hint">Aucun justificatif à traiter.</p>
+        {% endif %}
+      </section>
+
+      <form class="teacher-card" id="seuilF" aria-labelledby="teacher-threshold">
+        <h2 id="teacher-threshold">Alerte d’absence</h2>
+        <label>Seuil en heures <input type="number" id="seuil" min="1" max="200" value="{{ seuil }}" required aria-describedby="teacher-seuil-hint"></label>
+        <p class="teacher-hint" id="teacher-seuil-hint">L’étudiant reçoit un email lorsqu’il atteint ce seuil.</p>
+        <p id="ok" role="status"></p>
+        <button class="btn teacher-secondary" type="submit">Enregistrer le seuil</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">{% endblock %}
+{% block qr_scripts %}{% endblock %}
+{% block nav %}<nav class="auth-nav" aria-label="Accès au compte">{% block auth_nav %}{% endblock %}</nav>{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <aside class="auth-scene" aria-label="Attendo">
+    <div class="auth-scene-copy">
+      {% block auth_scene %}{% endblock %}
+    </div>
+    <div class="auth-art" aria-hidden="true">
+      <div class="auth-orbit auth-orbit-outer"></div>
+      <div class="auth-orbit auth-orbit-inner"></div>
+      <div class="auth-scanner">
+        <i></i><i></i><i></i><i></i>
+        <span class="auth-avatar"></span>
+        <span class="auth-scanline"></span>
+      </div>
+      <span class="auth-verified"></span>
+    </div>
+  </aside>
+  <section class="auth-panel" aria-labelledby="auth-title">
+    <div class="auth-panel-inner">
+      {% block auth_form %}{% endblock %}
+    </div>
+  </section>
+</div>
+{% endblock %}
