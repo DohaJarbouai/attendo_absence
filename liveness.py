@@ -82,21 +82,22 @@ def consommer_defi(jeton, session_id):
     return actions if n == 1 else None
 
 
+def _pose_valide(angle, action):
+    if not isinstance(angle, (int, float)) or not math.isfinite(angle):
+        return False
+    if action == "face":
+        return abs(angle) <= 12
+    if action == "gauche":
+        return -50 <= angle <= -15
+    return 15 <= angle <= 50
+
+
 def valider_poses(angles, actions):
     if (len(angles) != 6 or len(actions) != 3 or actions[0] != "face"
             or set(actions[1:]) != {"gauche", "droite"}):
         return False
-    for i, action in enumerate(actions):
-        for angle in angles[2*i:2*i+2]:
-            if not isinstance(angle, (int, float)) or not math.isfinite(angle):
-                return False
-            if action == "face" and abs(angle) > 12:
-                return False
-            if action == "gauche" and not -50 <= angle <= -15:
-                return False
-            if action == "droite" and not 15 <= angle <= 50:
-                return False
-    return True
+    return all(_pose_valide(angle, action)
+               for i, action in enumerate(actions) for angle in angles[2*i:2*i+2])
 
 
 def moteur():
@@ -134,8 +135,8 @@ def angle_visage(result):
     return angle
 
 
-def analyser_angles(frames):
-    """Décodage borné puis estimation des poses. Aucune pose fournie par le client."""
+def decoder_images(frames):
+    """Décode les captures RGB en mémoire avec des limites de format et de taille."""
     try:
         import numpy as np
         from PIL import Image, UnidentifiedImageError
@@ -151,6 +152,12 @@ def analyser_angles(frames):
                 images.append(np.array(image.convert("RGB")))
         except (binascii.Error, UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
             raise ValueError("Capture illisible. Réessayez avec la caméra.") from e
+    return images
+
+
+def analyser_angles(frames):
+    """Estime les poses à partir des captures décodées côté serveur."""
+    images = decoder_images(frames)
     mp, detector, lock = moteur()
     with lock:
         try:
@@ -160,6 +167,15 @@ def analyser_angles(frames):
 
 
 def verifier(frames, actions):
-    if not valider_poses(analyser_angles(frames), actions):
-        return False, "Mouvement non validé. Regardez face caméra puis tournez la tête dans l'ordre demandé."
-    return True, None
+    angles = analyser_angles(frames)
+    if valider_poses(angles, actions):
+        return True, None
+    indications = {
+        "face": "gardez la tête droite face à la caméra",
+        "gauche": "tournez légèrement vers votre épaule gauche",
+        "droite": "tournez légèrement vers votre épaule droite",
+    }
+    for i, action in enumerate(actions):
+        if action in indications and not all(_pose_valide(angle, action) for angle in angles[2*i:2*i+2]):
+            return False, f"Pose {i+1} non validée : {indications[action]}, puis restez immobile pendant la capture."
+    return False, "Mouvement non validé. Recommencez la capture guidée."

@@ -8,9 +8,7 @@ pytest>=8
 # Contrôle du vivant côté serveur (US-04) : modèle fourni dans assets/.
 mediapipe==1.2.3
 Pillow>=10
+# Détection et correspondance individuelles (modèles YuNet et SFace dans assets/).
+opencv-contrib-python>=5,<6
 # Test de charge (120 scans simultanés) : pip install locust
 # locust>=2.20
-# Reconnaissance faciale réelle (optionnel, nécessite cmake + dlib) :
-# face_recognition
-# numpy
-# pillow

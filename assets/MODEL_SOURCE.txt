@@ -4,3 +4,13 @@ Documentation : https://developers.google.com/edge/mediapipe/solutions/vision/fa
 SHA-256 : 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
 Taille : 3758596 octets.
 Téléchargé le 28 novembre 2026 pour le contrôle local des poses.
+
+OpenCV Zoo — modèles exécutés localement pour la correspondance faciale :
+
+YuNet : face_detection_yunet_2026may.onnx, licence MIT (YuNet-LICENSE.txt).
+Source : https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+SHA-256 : ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0
+
+SFace : face_recognition_sface_2021dec.onnx, licence Apache 2.0 (SFace-LICENSE.txt).
+Source : https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
+SHA-256 : 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79

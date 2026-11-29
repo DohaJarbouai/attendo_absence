@@ -1,7 +1,8 @@
 """Backend enseignant : création d'une séance, QR renouvelé, suivi des présences en direct, clôture, seuil d'absence."""
 from datetime import date, datetime
 from flask import Blueprint, request, jsonify, render_template, g, current_app
-from models import db, Etudiant, Filiere, Seance, Presence
+from models import db, Etudiant, Filiere, Seance, Presence, JustificatifAbsence
+from justificatifs import jeton_formulaire
 from security import enseignant_requis, emettre_jeton, fin_ts
 import services
 
@@ -27,8 +28,21 @@ def _resume(s):
 @enseignant_requis()
 def page():
     fil = [dict(code=f.code, nom=f.nom, n=Etudiant.query.filter_by(filiere_id=f.id).count()) for f in Filiere.query.order_by(Filiere.nom)]
-    return render_template("teacher.html", prenom=g.enseignant.prenom, nom=g.enseignant.nom, filieres=fil,
-                           seuil=g.enseignant.max_heures_absence or 6, fin=fin_ts(g.session_active))
+    demandes = (
+        db.session.query(Presence.id, Etudiant.prenom, Etudiant.nom, Seance.date, Seance.heure_debut)
+        .select_from(JustificatifAbsence)
+        .join(Presence, JustificatifAbsence.presence_id == Presence.id)
+        .join(Seance, Presence.seance_id == Seance.id)
+        .join(Etudiant, Presence.etudiant_id == Etudiant.id)
+        .filter(Seance.enseignant_id == g.enseignant.id, JustificatifAbsence.statut == "en_attente")
+        .order_by(JustificatifAbsence.depose_le, Presence.id)
+        .all()
+    )
+    return render_template(
+        "teacher.html", prenom=g.enseignant.prenom, nom=g.enseignant.nom, filieres=fil,
+        seuil=g.enseignant.max_heures_absence or 6, fin=fin_ts(g.session_active),
+        demandes_justificatifs=demandes, justificatif_csrf=jeton_formulaire(),
+    ), 200, {"Cache-Control": "no-store"}
 
 # ---------- Séances ----------
 @bp.post("/api/seances")

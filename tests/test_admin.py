@@ -22,7 +22,7 @@ def admin(app):
     return c
 
 def user(**o):
-    d = dict(prenom="Amina", nom="El Idrissi", email="amina@ecole.ma", role="etudiant", matricule="GL-2026-01", filiere="GL1"); d.update(o); return d
+    d = dict(prenom="Amina", nom="El Idrissi", email="amina@ecole.ma", role="etudiant", matricule="GL-2026-01", filiere="IL1"); d.update(o); return d
 
 # ---------- accès ----------
 def test_admin_exige_session(app):
@@ -50,7 +50,7 @@ def test_etudiant_connecte_refuse_sur_api_admin(app, admin):
 # ---------- comptes ----------
 def test_creation_etudiant_mot_de_passe_genere_et_connexion(app, admin):
     r = admin.post("/api/admin/utilisateurs", json=user()); j = r.get_json()
-    assert r.status_code == 201 and j["utilisateur"]["filiere"] == "GL1" and len(j["mot_de_passe_temporaire"]) >= 8
+    assert r.status_code == 201 and j["utilisateur"]["filiere"] == "IL1" and len(j["mot_de_passe_temporaire"]) >= 8
     with app.app_context():
         u = Etudiant.query.one(); assert u.mot_de_passe_hash != j["mot_de_passe_temporaire"] and u.donnees_faciales is None
     c = app.test_client()
@@ -92,7 +92,7 @@ def test_suppression_refusee_si_historique(app, admin):
     e = admin.post("/api/admin/utilisateurs", json=user(role="enseignant", email="b@ecole.ma")).get_json()["utilisateur"]["id"]
     s = admin.post("/api/admin/utilisateurs", json=user()).get_json()["utilisateur"]["id"]
     with app.app_context():
-        q = Seance(enseignant_id=e, date=date.today(), heure_debut=time(8), heure_fin=time(10), filieres=[Filiere.query.filter_by(code="GL1").one()])
+        q = Seance(enseignant_id=e, date=date.today(), heure_debut=time(8), heure_fin=time(10), filieres=[Filiere.query.filter_by(code="IL1").one()])
         db.session.add(q); db.session.flush(); db.session.add(Presence(etudiant_id=s, seance_id=q.id)); db.session.commit()
     assert admin.delete(f"/api/admin/utilisateurs/{e}").status_code == 409 and admin.delete(f"/api/admin/utilisateurs/{s}").status_code == 409
 
@@ -105,10 +105,10 @@ def test_suppression_ferme_les_sessions_de_l_utilisateur(app, admin):
 
 # ---------- filières ----------
 def test_filieres_creation_liste_suppression(admin):
-    r = admin.post("/api/admin/filieres", json=dict(code="gl3", nom="Génie logiciel 3")); j = r.get_json()
-    assert r.status_code == 201 and j["filiere"]["code"] == "GL3"
+    r = admin.post("/api/admin/filieres", json=dict(code="essai3", nom="Programme de test")); j = r.get_json()
+    assert r.status_code == 201 and j["filiere"]["code"] == "ESSAI3"
     liste = admin.get("/api/admin/filieres").get_json()["filieres"]
-    assert {"GL1", "GL2", "RT1", "GL3"} <= {f["code"] for f in liste}
+    assert {"IL1", "IL2", "SITCN1", "ESSAI3"} <= {f["code"] for f in liste}
     assert admin.delete(f"/api/admin/filieres/{j['filiere']['id']}").status_code == 200
     assert admin.delete(f"/api/admin/filieres/{j['filiere']['id']}").status_code == 404
 
@@ -116,15 +116,15 @@ def test_filieres_refus(admin):
     assert admin.post("/api/admin/filieres", json=dict(code="", nom="Ok")).status_code == 422
     assert admin.post("/api/admin/filieres", json=dict(code="A B", nom="Ok")).status_code == 422
     assert admin.post("/api/admin/filieres", json=dict(code="ZZ", nom="x")).status_code == 422
-    assert admin.post("/api/admin/filieres", json=dict(code="gl1", nom="Autre")).status_code == 409                # code déjà pris
-    assert admin.post("/api/admin/filieres", json=dict(code="NEW", nom="génie LOGICIEL 1")).status_code == 409     # nom déjà pris
+    assert admin.post("/api/admin/filieres", json=dict(code="il1", nom="Autre")).status_code == 409                # code déjà pris
+    assert admin.post("/api/admin/filieres", json=dict(code="NEW", nom="INGÉNIERIE LOGICIELLE — 1RE ANNÉE")).status_code == 409     # nom déjà pris
 
 def test_filiere_non_supprimable_si_etudiants_ou_seances(app, admin):
     admin.post("/api/admin/utilisateurs", json=user())
     fl = {f["code"]: f for f in admin.get("/api/admin/filieres").get_json()["filieres"]}
-    assert fl["GL1"]["etudiants"] == 1 and admin.delete(f"/api/admin/filieres/{fl['GL1']['id']}").status_code == 409
+    assert fl["IL1"]["etudiants"] == 1 and admin.delete(f"/api/admin/filieres/{fl['IL1']['id']}").status_code == 409
     e = admin.post("/api/admin/utilisateurs", json=user(role="enseignant", email="b@ecole.ma")).get_json()["utilisateur"]["id"]
     with app.app_context():
-        db.session.add(Seance(enseignant_id=e, date=date.today(), heure_debut=time(8), heure_fin=time(10), filieres=[db.session.get(Filiere, fl["RT1"]["id"])])); db.session.commit()
-    assert admin.delete(f"/api/admin/filieres/{fl['RT1']['id']}").status_code == 409
-    assert admin.delete(f"/api/admin/filieres/{fl['GL2']['id']}").status_code == 200   # filière vide : OK
+        db.session.add(Seance(enseignant_id=e, date=date.today(), heure_debut=time(8), heure_fin=time(10), filieres=[db.session.get(Filiere, fl["SITCN1"]["id"])])); db.session.commit()
+    assert admin.delete(f"/api/admin/filieres/{fl['SITCN1']['id']}").status_code == 409
+    assert admin.delete(f"/api/admin/filieres/{fl['IL2']['id']}").status_code == 200   # filière vide : OK

@@ -25,16 +25,22 @@ Dans votre environnement Python du projet :
 python -m pip install -r requirements.txt
 ```
 
-MediaPipe installe automatiquement ses dépendances (notamment NumPy et OpenCV).
-Il n'y a ni service payant ni appel distant pendant la vérification.
-Le modèle `assets/face_landmarker.task` est fourni : aucun téléchargement
-supplémentaire n'est nécessaire au démarrage. Le premier chargement peut être
-plus lent que les suivants.
+MediaPipe installe automatiquement ses dépendances. Les images et la
+comparaison des gabarits sont traitées localement par le serveur Attendo.
+Les modèles MediaPipe, YuNet et SFace sont fournis dans `assets/`. Le premier
+chargement peut être plus lent que les suivants. La correspondance réelle est
+active par défaut (`FACE_DEV=0`). Si votre `.env` contient `FACE_DEV=1`, modifiez
+cette valeur et redémarrez Flask pour utiliser la correspondance réelle.
 
 Pour intégrer à votre projet existant, conservez votre `.env`, votre base de
 données et votre clé `.face_key` / `FACE_KEY`. Le ZIP livré ne contient ni base
 étudiante ni clé privée. Ne remplacez pas une clé de chiffrement déjà utilisée :
 les anciens gabarits deviendraient illisibles.
+
+Les gabarits de démonstration et les anciens gabarits dlib doivent être remplacés
+par un nouvel enregistrement. Dans l’espace administrateur, utilisez « Réinit.
+visage » pour le compte concerné. L’étudiant se reconnecte, donne son consentement
+et enregistre son visage. L’historique de présence reste associé à son compte.
 
 Redémarrez Flask normalement après installation. `db.create_all()` crée la
 nouvelle table `face_challenge`, sans modifier les tables existantes. Le compte
@@ -51,7 +57,8 @@ sur téléphone, utiliser une adresse HTTPS et autoriser la caméra.
 2. Regarder la caméra, tête droite ; garder le téléphone immobile.
 3. Tourner doucement vers l'épaule indiquée, puis maintenir la position.
 4. Faire de même dans l'autre sens. L'ordre gauche/droite varie.
-5. Le serveur valide les mouvements puis la reconnaissance d'identité existante.
+5. Le serveur valide les mouvements puis compare les captures au gabarit SFace
+   chiffré du compte connecté.
    Le scan s'ouvre uniquement après succès. En cas d'échec, relancer la vérification.
 
 Trois poses, deux images par pose, six images au total. Les images ne sont
@@ -73,10 +80,10 @@ Les seuils initiaux sont : face dans +/-12 degrés ; rotations entre 15 et
 - Une image illisible ou sans visage, plusieurs visages, une pose immobile,
   inversée ou insuffisante, un défi périmé ou rejoué bloquent la validation.
 - Un modèle indisponible renvoie 503 et n'autorise pas le scan.
-- Le mode `FACE_DEV=1` ne contourne pas le contrôle du vivant. Il continue en
-  revanche à autoriser les gabarits d'identité factices de l'ancien projet.
-  Pour une vraie identification, configurer `FACE_DEV=0` et installer les
-  dépendances `face_recognition` prévues dans le projet initial.
+- Le mode `FACE_DEV=1` autorise les gabarits d’identité factices et conserve
+  le contrôle des poses. Réservez-le aux bases de démonstration. Avec `FACE_DEV=0`,
+  l’identité est vérifiée localement avec YuNet et SFace. Le seuil de similarité
+  cosinus initial est `0.363`, à valider avec les caméras et l’éclairage du projet.
 - `LIVENESS_TEST_BYPASS=True` est réservé aux tests historiques utilisant des
   images factices, et ne produit aucun contournement lorsque `TESTING=False`.
 
@@ -99,9 +106,8 @@ visage. Les tests de politique utilisent des angles contrôlés pour couvrir
 les deux ordres, les positions statiques, le rejeu, l'expiration et les erreurs.
 Ils ne remplacent pas une validation humaine du mouvement.
 
-Résultats de vérification de la version complète : 86 tests Python réussis, 5 tests JavaScript réussis,
-`pip check` sans conflit. Vérification supplémentaire avec le modèle réel :
-portrait statique et portrait décalé refusés ; scan bloqué après le refus.
+Les tests vérifient aussi qu’un ancien gabarit de démonstration est refusé
+en mode réel et ne déverrouille pas le scan.
 
 Cette version inclut aussi la reprise durable des avertissements email ; voir
 `README_EMAILS.md` pour le fonctionnement de la surveillance et la configuration SMTP.

@@ -7,10 +7,10 @@ const vm = require('node:vm');
 function setup() {
   const requests=[];
   const elements=Object.fromEntries(['theme','e1','e2','s1','s2','stepn','stept','next','back','scanface','consent','face','send']
-    .map(k=>['#'+k,{checked:false,textContent:'',hidden:false}]));
+    .map(k=>['#'+k,{checked:false,textContent:'',hidden:false,focus(){}}]));
   const form={password:{},checkValidity:()=>true};
   elements['#regf']=form;
-  const fields={prenom:'Amina',nom:'Test',matricule:'GL-0001',email:'test@test.ma',password:'MotDePasse1',password2:'MotDePasse1',filiere:'GL1'};
+  const fields={prenom:'Amina',nom:'Test',matricule:'GL-0001',email:'test@test.ma',password:'MotDePasse1',password2:'MotDePasse1',filiere:'IL1'};
   const context=vm.createContext({
     document:{body:{dataset:{page:'none'}},querySelector:s=>elements[s]},
     FormData:class { [Symbol.iterator](){return Object.entries(fields)[Symbol.iterator]()} },

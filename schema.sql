@@ -30,6 +30,10 @@ CREATE TABLE utilisateur (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE UNIQUE INDEX ix_utilisateur_email ON utilisateur (email);
 
+CREATE TABLE verrou_enregistrement_visage (
+    id INTEGER NOT NULL PRIMARY KEY
+) ENGINE=InnoDB;
+
 CREATE TABLE seance (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
 	enseignant_id INTEGER NOT NULL, 
@@ -85,6 +89,17 @@ CREATE TABLE seance_filiere (
 	PRIMARY KEY (seance_id, filiere_id), 
 	FOREIGN KEY(seance_id) REFERENCES seance (id), 
 	FOREIGN KEY(filiere_id) REFERENCES filiere (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE justificatif_absence (
+    presence_id INTEGER NOT NULL PRIMARY KEY,
+    document MEDIUMBLOB NOT NULL,
+    format VARCHAR(4) NOT NULL,
+    statut VARCHAR(16) NOT NULL DEFAULT 'en_attente',
+    depose_le DATETIME NOT NULL,
+    decide_le DATETIME,
+    FOREIGN KEY (presence_id) REFERENCES presence (id) ON DELETE CASCADE,
+    INDEX ix_justificatif_absence_statut (statut)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- US-06 : file durable d'avertissements. Pour une base existante, créer seulement cette table.

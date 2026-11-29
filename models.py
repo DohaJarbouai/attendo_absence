@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import UniqueConstraint
+from sqlalchemy.dialects.mysql import MEDIUMBLOB
 
 db = SQLAlchemy()
 def maintenant(): return datetime.now(timezone.utc).replace(tzinfo=None)   # UTC naïf
@@ -9,6 +10,10 @@ def maintenant(): return datetime.now(timezone.utc).replace(tzinfo=None)   # UTC
 seance_filiere = db.Table("seance_filiere",   # une séance concerne une ou deux filières (EF-04)
     db.Column("seance_id", db.ForeignKey("seance.id"), primary_key=True),
     db.Column("filiere_id", db.ForeignKey("filiere.id"), primary_key=True))
+
+verrou_enregistrement_visage = db.Table("verrou_enregistrement_visage",
+    db.Column("id", db.Integer, primary_key=True, autoincrement=False),
+    mysql_engine="InnoDB")
 
 class Filiere(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -76,6 +81,15 @@ class Presence(db.Model):
     horodatage = db.Column(db.DateTime, default=maintenant)
     statut = db.Column(db.String(10), default="present")    # present | absent
     __table_args__ = (UniqueConstraint("etudiant_id", "seance_id", name="uq_une_presence_par_seance"),)  # RG-02
+
+
+class JustificatifAbsence(db.Model):
+    presence_id = db.Column(db.ForeignKey("presence.id", ondelete="CASCADE"), primary_key=True)
+    document = db.deferred(db.Column(db.LargeBinary().with_variant(MEDIUMBLOB(), "mysql", "mariadb"), nullable=False))
+    format = db.Column(db.String(4), nullable=False)
+    statut = db.Column(db.String(16), nullable=False, default="en_attente", index=True)
+    depose_le = db.Column(db.DateTime, nullable=False, default=maintenant)
+    decide_le = db.Column(db.DateTime)
 
 
 class EmailAvertissement(db.Model):

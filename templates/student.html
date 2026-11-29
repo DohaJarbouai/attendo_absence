@@ -1,15 +1,155 @@
 {% extends "base.html" %}{% block title %}Espace étudiant · Attendo{% endblock %}{% block page %}student{% endblock %}
-{% block nav %}<nav><span class="muted">Session : <b id="sess" data-fin="{{ fin }}">2:00:00</b></span><a href="/deconnexion">Se déconnecter</a></nav>{% endblock %}
-{% block content %}<section class="wrap narrow"><h1>Bonjour {{ prenom }}</h1>
-<div class="card" id="st-enroll"{% if a_visage %} hidden{% endif %}><h2>Enregistrez votre visage</h2><p class="muted">Votre compte a été créé par l'administration : votre visage n'est pas encore enregistré. Cette étape est indispensable pour pouvoir scanner le QR.</p>
-<div class="face" id="face2"><video playsinline muted></video><div class="oval"></div><p class="hint">Appuyez sur Enregistrer, puis suivez les consignes.</p><div class="bar"><i></i></div></div>
-<label class="check"><input type="checkbox" id="consent2"> J'accepte que mon visage soit enregistré sous forme chiffrée. Aucune photo n'est conservée.</label>
-<p class="err" id="e3" role="alert"></p><button class="btn big" id="estart">Enregistrer mon visage</button></div>
-<div class="card" id="st-face"{% if not a_visage %} hidden{% endif %}><h2>1. Vérifiez votre visage</h2><p class="muted">Regardez la caméra puis tournez doucement la tête dans l'ordre indiqué. Gardez le téléphone immobile et votre visage bien éclairé. Le scan du QR sera accessible après validation.</p>
-<div class="face" id="face"><video playsinline muted></video><div class="oval"></div><p class="hint">Appuyez sur Commencer, puis suivez les consignes.</p><div class="bar"><i></i></div></div>
-<p class="err" id="e2" role="alert"></p><button class="btn big" id="vstart">Commencer</button></div>
-<div class="card" id="st-scan" hidden><h2>2. Scannez le QR de la séance</h2><p class="muted">Visage reconnu. Pointez la caméra vers l'écran de l'enseignant.</p>
-<div class="face scan"><video playsinline muted></video><div class="frame"></div></div>
-<form id="manual" class="row"><input name="tok" placeholder="Ou saisissez le code du QR" aria-label="Code du QR"><button class="btn ghost">Valider</button></form></div>
-<div class="card res" id="st-done" hidden><h2 id="rt"></h2><p id="rm" class="muted"></p><button class="btn" onclick="location.reload()">Nouvelle vérification</button></div>
-<p class="muted note">Vous recevrez un email si vous approchez du nombre maximal d'heures d'absence fixé par votre enseignant.</p></section>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/student.css') }}">{% endblock %}
+{% block nav %}<nav class="student-nav" aria-label="Compte étudiant"><a href="{{ url_for('etudiant.deconnexion') }}">Se déconnecter</a></nav>{% endblock %}
+
+{% block content %}
+<div class="student-shell">
+  <header class="student-hero">
+    <div class="student-greeting">
+      <p>Espace étudiant</p>
+      <h1>Bonjour {{ prenom }}</h1>
+      <a href="#attendance-history-title">Mon historique <span aria-hidden="true">↓</span></a>
+    </div>
+    <div class="student-session">
+      <span class="student-session-icon" aria-hidden="true"></span>
+      <div><span>Temps de session restant</span><b id="sess" data-fin="{{ fin }}">–:––:––</b></div>
+    </div>
+  </header>
+
+  <div class="student-grid">
+    <section class="card student-checkin" aria-labelledby="student-checkin-title">
+      <div class="student-scene-header">
+      <h2 id="student-checkin-title">Enregistrer ma présence</h2>
+      <ol class="student-progress" aria-label="Étapes de l’enregistrement" role="list">
+        <li aria-current="step"><span aria-hidden="true">1</span> Visage</li>
+        <li><span aria-hidden="true">2</span> QR de séance</li>
+      </ol>
+      </div>
+
+      <div class="student-stage" id="st-enroll" role="group" aria-labelledby="student-enroll-title" tabindex="-1"{% if a_visage %} hidden{% endif %}>
+        <div class="student-stage-copy">
+          <h3 id="student-enroll-title">Enregistrez votre visage</h3>
+          <p class="muted">Cette étape se fait une seule fois pour activer le pointage sur votre compte.</p>
+          <label class="check student-consent"><input type="checkbox" id="consent2"> J’accepte que mon visage soit enregistré sous forme chiffrée. Aucune photo n’est conservée.</label>
+          <p class="err" id="e3" role="alert"></p>
+          <div class="student-scene-actions">
+            <button class="btn student-primary" type="button" id="estart">Ouvrir la caméra</button>
+            <button class="btn student-primary" type="button" data-capture hidden>Capturer cette position</button>
+            <button class="btn ghost" type="button" data-cancel hidden>Annuler</button>
+          </div>
+        </div>
+        <div class="student-camera">
+          <div class="face" id="face2">
+            <video playsinline muted></video><div class="oval" aria-hidden="true"></div>
+            <p class="hint" aria-live="polite">La caméra s’ouvre à votre demande.</p><div class="bar" aria-hidden="true"><i></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="student-stage" id="st-face" role="group" aria-labelledby="student-face-title" tabindex="-1"{% if not a_visage %} hidden{% endif %}>
+        <div class="student-stage-copy">
+          <h3 id="student-face-title">Vérifiez votre visage</h3>
+          <p class="muted">Gardez la caméra immobile. Suivez les trois poses indiquées et déclenchez chaque capture quand vous êtes en position.</p>
+          <p class="err" id="e2" role="alert"></p>
+          <div class="student-scene-actions">
+            <button class="btn student-primary" type="button" id="vstart">Commencer la vérification</button>
+            <button class="btn student-primary" type="button" data-capture hidden>Capturer cette position</button>
+            <button class="btn ghost" type="button" data-cancel hidden>Annuler</button>
+          </div>
+        </div>
+        <div class="student-camera">
+          <div class="face" id="face">
+            <video playsinline muted></video><div class="oval" aria-hidden="true"></div>
+            <p class="hint" aria-live="polite">La caméra s’ouvre à votre demande.</p><div class="bar" aria-hidden="true"><i></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="student-stage" id="st-scan" role="group" aria-labelledby="student-scan-title" tabindex="-1" hidden>
+        <div class="student-stage-copy">
+        <h3 id="student-scan-title">Scannez le QR de la séance</h3>
+        <p class="muted">Visage reconnu. Pointez la caméra vers le QR affiché par votre enseignant.</p>
+        <p class="err" id="e-scan" role="alert"></p>
+        <form id="manual">
+          <label for="student-qr-token">Ou saisissez le code du QR</label>
+          <div class="student-manual-controls">
+            <input id="student-qr-token" name="tok" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+            <button class="btn ghost" type="submit">Valider</button>
+          </div>
+        </form>
+        </div>
+        <div class="student-camera"><div class="face scan"><video playsinline muted></video><div class="frame" aria-hidden="true"></div></div></div>
+      </div>
+
+      <div class="res student-stage student-result" id="st-done" role="group" aria-labelledby="rt" tabindex="-1" hidden>
+        <div class="student-stage-copy">
+        <h3 id="rt"></h3><p id="rm" class="muted"></p>
+        <button class="btn student-primary" type="button" onclick="location.reload()">Nouvelle vérification</button>
+        </div>
+        <div class="student-result-art" aria-hidden="true"></div>
+      </div>
+    </section>
+
+<section class="card attendance-history" aria-labelledby="attendance-history-title">
+  <div class="attendance-history-heading">
+    <h2 id="attendance-history-title">Mon historique de présence</h2>
+    <p class="muted"><strong>{{ heures_absence }} h{% if minutes_absence %} {{ minutes_absence }} min{% endif %}</strong> d’absence au total</p>
+  </div>
+  {% for categorie, message in get_flashed_messages(with_categories=true, category_filter=['justificatif-ok', 'justificatif-erreur']) %}
+  <p class="{{ 'err' if categorie == 'justificatif-erreur' else 'okmsg' }}" role="{{ 'alert' if categorie == 'justificatif-erreur' else 'status' }}">{{ message }}</p>
+  {% endfor %}
+  {% if historique %}
+  <table aria-labelledby="attendance-history-title">
+    <thead>
+      <tr><th scope="col">Séance</th><th scope="col">Enseignant</th><th scope="col">Statut</th></tr>
+    </thead>
+    {% for statut, seance, prenom_enseignant, nom_enseignant, presence_id, justificatif_statut in historique %}
+    <tbody>
+      <tr>
+        <th scope="row">
+          <time datetime="{{ seance.date.isoformat() }}">{{ seance.date.strftime('%d/%m/%Y') }}</time>
+          <small>{{ seance.heure_debut.strftime('%H:%M') }}–{{ seance.heure_fin.strftime('%H:%M') }}</small>
+        </th>
+        <td>{{ prenom_enseignant }} {{ nom_enseignant }}</td>
+        <td>
+          {% if statut == 'present' %}<span class="tag present">Présent</span>
+          {% elif statut == 'absent' %}<span class="tag abs">Absent</span>
+          {% else %}<span class="tag">Indéterminé</span>{% endif %}
+        </td>
+      </tr>
+      {% if statut == 'absent' %}
+      <tr class="justificatif-ligne">
+        <td colspan="3">
+          {% if justificatif_statut %}
+          <div class="justificatif-actions">
+            {% if justificatif_statut == 'accepte' %}<span class="tag present">Justifiée</span>
+            {% elif justificatif_statut == 'refuse' %}<span class="tag abs">Refusée</span>
+            {% else %}<span class="tag">En attente</span>{% endif %}
+            <a href="{{ url_for('justificatifs.document_etudiant', presence_id=presence_id) }}">Télécharger mon justificatif</a>
+          </div>
+          {% else %}
+          <details>
+            <summary>Justifier cette absence</summary>
+            <form class="justificatif-depot" method="post" enctype="multipart/form-data" action="{{ url_for('justificatifs.deposer', presence_id=presence_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ justificatif_csrf }}">
+              <label for="justificatif-{{ presence_id }}">Joindre un document</label>
+              <input id="justificatif-{{ presence_id }}" name="document" type="file" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="justificatif-aide-{{ presence_id }}" required>
+              <small id="justificatif-aide-{{ presence_id }}">PDF, JPEG ou PNG · 1,8 Mo maximum</small>
+              <button class="btn" type="submit">Envoyer le justificatif</button>
+            </form>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+      {% endif %}
+    </tbody>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted attendance-history-empty">Aucune présence ni absence enregistrée pour le moment.</p>
+  {% endif %}
+  <p class="muted student-history-note">Un e-mail d’avertissement est prévu lorsque vous atteignez le seuil d’absence fixé par votre enseignant.</p>
+</section>
+  </div>
+</div>
+{% endblock %}
