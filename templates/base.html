@@ -11,5 +11,6 @@
 {% block qr_scripts %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="{{ url_for('static', filename='js/jsQR.js') }}"></script>
 {% endblock %}
 <script src="{{ url_for('static', filename='js/app.js', v=9) }}"></script></body></html>
