@@ -10,4 +10,30 @@
 <div class="card qrbig"><div id="empty"><h2>Aucune séance en cours</h2><p class="muted">Remplissez le formulaire pour afficher le QR.</p></div>
 <div id="liveon" hidden><h2 id="lt"></h2><div class="ring big"><div id="qr" class="qr"></div></div><p>Renouvellement dans <b id="qrt">10 s</b></p>
 <p class="count"><b id="pres">0</b> / <span id="tot">0</span> présents</p><div class="pbar"><i id="pb"></i></div><button class="btn ghost" id="fs">Afficher en plein écran</button><ul id="feed" class="feed" aria-live="polite"></ul><button class="btn danger" id="endS">Terminer la séance</button>
-<div id="abs" hidden><h3>Absents</h3><ul id="abl"></ul></div></div></div></div></section>{% endblock %}
+<div id="abs" hidden><h3>Absents</h3><ul id="abl"></ul></div></div></div></div>
+<section class="card" aria-labelledby="ens-historique-titre">
+  <h2 id="ens-historique-titre">Absences par filière</h2>
+  <div class="row">
+    <label style="min-width:220px">Filière
+      <select id="ens-filiere">
+        {% for f in filieres %}<option value="{{ f.code }}">{{ f.code }} · {{ f.nom }}</option>{% else %}<option value="">Aucune filière</option>{% endfor %}
+      </select>
+    </label>
+    <button type="button" class="btn ghost" id="ens-actualiser">Actualiser</button>
+  </div>
+  <p id="ens-erreur" class="err" role="alert" hidden></p>
+  <div class="kpis" id="ens-stats" aria-live="polite"></div>
+  <h3>Historique</h3>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Date</th><th>Horaire</th><th>Étudiant</th><th>Matricule</th><th>Heures d'absence</th></tr></thead>
+      <tbody id="ens-historique"><tr><td colspan="5">Chargement…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="row" id="ens-navigation" style="display:none" hidden>
+    <button type="button" class="btn ghost" id="ens-precedent">Précédent</button>
+    <span id="ens-pagination" class="muted"></span>
+    <button type="button" class="btn ghost" id="ens-suivant">Suivant</button>
+  </div>
+</section>
+</section>{% endblock %}

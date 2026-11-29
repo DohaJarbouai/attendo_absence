@@ -10,12 +10,12 @@ def emettre_jeton(sid):
 
 IMG = ["data:image/jpeg;base64,AAAA"] * 4
 def corps(**o):
-    d = dict(prenom="Amina", nom="El Idrissi", matricule="GL-2026-01", email="amina@ecole.ma", password="MotDePasse1", filiere="GL1", visage=IMG)
+    d = dict(prenom="Amina", nom="El Idrissi", matricule="GL-2026-01", email="amina@ecole.ma", password="MotDePasse1", filiere="GL1", visage=IMG, consentement=True)
     d.update(o); return d
 
 @pytest.fixture
 def app():
-    a = create_app(dict(TESTING=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t"))
+    a = create_app(dict(TESTING=True, LIVENESS_TEST_BYPASS=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t"))
     with a.app_context():
         e = Enseignant(nom="B", prenom="P", email="b@e.ma", mot_de_passe_hash="x"); db.session.add(e); db.session.flush()
         for codes in (["GL1"], ["RT1"]):
@@ -38,6 +38,23 @@ def test_inscription_valide_et_visage_chiffre(app):
         u = Etudiant.query.one()
         assert u.mot_de_passe_hash != "MotDePasse1" and u.donnees_faciales != b"DEV"   # ni mot de passe ni gabarit en clair
         assert security.fernet().decrypt(u.donnees_faciales) == b"DEV"                 # déchiffrable seulement avec la clé
+        assert u.consentement_visage_le is not None
+
+@pytest.mark.parametrize("consentement", ["absent", False, None, "true", "false", 1, 0, [], {}])
+def test_inscription_exige_un_consentement_booleen_explicite(app, monkeypatch, consentement):
+    import face
+    def ne_pas_traiter_le_visage(_):
+        pytest.fail("Les données faciales ne doivent pas être traitées sans consentement.")
+    monkeypatch.setattr(face, "enroller", ne_pas_traiter_le_visage)
+    payload = corps()
+    payload.pop("consentement", None)
+    if consentement != "absent":
+        payload["consentement"] = consentement
+    r = app.test_client().post("/api/etudiants/inscription", json=payload)
+    assert r.status_code == 422
+    assert "consentement" in r.json["erreur"].lower()
+    with app.app_context():
+        assert Etudiant.query.count() == 0
 
 def test_inscription_refus(app):
     c = app.test_client()

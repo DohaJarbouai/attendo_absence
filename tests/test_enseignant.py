@@ -10,7 +10,7 @@ IMG = ["data:image/jpeg;base64,AAAA"] * 4
 
 @pytest.fixture
 def app():
-    a = create_app(dict(TESTING=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t"))
+    a = create_app(dict(TESTING=True, LIVENESS_TEST_BYPASS=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t"))
     with a.app_context():
         for i, e in enumerate(("b@e.ma", "c@e.ma")):
             db.session.add(Enseignant(nom="Benali", prenom=f"Pr{i}", email=e, mot_de_passe_hash=generate_password_hash("Enseignant1")))
@@ -26,7 +26,7 @@ def prof(app, email="b@e.ma"):
 def etudiant(app, n, filiere="GL1"):
     c = app.test_client()
     assert c.post("/api/etudiants/inscription", json=dict(prenom=f"E{n}", nom="Test", matricule=f"GL-2026-0{n}", email=f"e{n}@e.ma",
-                  password="MotDePasse1", filiere=filiere, visage=IMG)).status_code == 201
+                  password="MotDePasse1", filiere=filiere, visage=IMG, consentement=True)).status_code == 201
     assert c.post("/connexion", data=dict(role="etudiant", email=f"e{n}@e.ma", password="MotDePasse1")).status_code == 302
     return c
 

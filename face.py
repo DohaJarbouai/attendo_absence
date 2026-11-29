@@ -13,23 +13,21 @@ def _imgs(frames): return [np.array(Image.open(io.BytesIO(base64.b64decode(f.spl
 def _analyser(frames):
     imgs = _imgs(frames)
     encs = [e[0] for e in (face_recognition.face_encodings(i) for i in imgs) if len(e) == 1]  # un seul visage par image
-    mvt = np.mean([np.abs(imgs[i].astype(int) - imgs[i + 1].astype(int)).mean() for i in range(len(imgs) - 1)])
-    return encs, mvt
+    return encs
 
 def enroller(frames):
     """Retourne (gabarit_en_clair, erreur). Les photos ne sont jamais conservées."""
     if not DISPO:
         return (b"DEV", None) if current_app.config["FACE_DEV"] else (None, "Service de reconnaissance indisponible.")
-    encs, _ = _analyser(frames)
+    encs = _analyser(frames)
     if len(encs) < 3: return None, "Visage non détecté de façon fiable. Placez-vous face à la lumière, seul(e) dans le cadre."
     return np.mean(encs, axis=0).astype("float64").tobytes(), None
 
 def verifier(frames, ref):
-    """Retourne (ok, erreur). Vérifie la correspondance et un mouvement entre les images (vivant)."""
+    """Correspondance d'identité. Le vivant est vérifié séparément dans l'API."""
     if ref == b"DEV": return (True, None) if current_app.config["FACE_DEV"] else (False, "Gabarit de démonstration refusé.")
     if not DISPO: return False, "Service de reconnaissance indisponible."
-    encs, mvt = _analyser(frames)
-    if len(encs) < 2: return False, "Visage non détecté. Placez-vous face à la lumière."
-    if mvt < current_app.config["FACE_MIN_MOUVEMENT"]: return False, "Aucun mouvement détecté : suivez les consignes (clignez, tournez la tête)."
+    encs = _analyser(frames)
+    if len(encs) != len(frames): return False, "Un seul visage doit être reconnu sur chaque capture. Placez-vous face à la lumière."
     d = np.linalg.norm(np.array(encs) - np.frombuffer(ref, dtype="float64"), axis=1)
-    return (True, None) if float(np.median(d)) <= current_app.config["FACE_THRESHOLD"] else (False, "Visage non reconnu.")
+    return (True, None) if float(np.max(d)) <= current_app.config["FACE_THRESHOLD"] else (False, "Visage non reconnu.")

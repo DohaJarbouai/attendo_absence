@@ -98,3 +98,65 @@ def seuil():
     if not isinstance(h, int) or isinstance(h, bool) or not 1 <= h <= 200: return _erreur("Seuil invalide (entier entre 1 et 200).", 422)
     g.enseignant.max_heures_absence = h; db.session.commit()
     return jsonify(ok=True, heures=h)
+
+
+@bp.get("/api/enseignant/absences")
+@enseignant_requis(api=True)
+def historique_absences():
+    filieres = Filiere.query.order_by(Filiere.code).all()
+    code = request.args.get("filiere", "").strip()
+    if not code and filieres:
+        code = filieres[0].code
+    filiere = next((f for f in filieres if f.code == code), None)
+    if code and filiere is None:
+        return _erreur("Filière introuvable.", 404)
+    try:
+        numero_page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        return _erreur("Page invalide.", 422)
+
+    seances, lignes = [], []
+    if filiere:
+        seances = Seance.query.filter(
+            Seance.enseignant_id == g.enseignant.id,
+            Seance.statut == "terminee",
+            Seance.filieres.any(Filiere.id == filiere.id)
+        ).all()
+        if seances:
+            lignes = (
+                db.session.query(Presence, Etudiant, Seance)
+                .join(Etudiant, Presence.etudiant_id == Etudiant.id)
+                .join(Seance, Presence.seance_id == Seance.id)
+                .filter(
+                    Seance.enseignant_id == g.enseignant.id,
+                    Seance.id.in_([s.id for s in seances]),
+                    Etudiant.filiere_id == filiere.id
+                )
+                .order_by(Seance.date.desc(), Seance.heure_debut.desc(),
+                          Etudiant.nom, Etudiant.prenom)
+                .all()
+            )
+    absences = [r for r in lignes if r[0].statut == "absent"]
+    presents = sum(1 for p, _, _ in lignes if p.statut == "present")
+    total = len(absences)
+    limite = 25
+    pages = max(1, (total + limite - 1) // limite)
+    numero_page = min(numero_page, pages)
+    debut = (numero_page - 1) * limite
+    return jsonify(
+        ok=True,
+        filieres=[dict(code=f.code, nom=f.nom) for f in filieres],
+        filiere=code,
+        statistiques=dict(
+            seances=len(seances), presences=presents, absences=total,
+            heures_absence=round(sum(services.heures_seance(s) for _, _, s in absences), 2),
+            taux_absence=round(total * 100 / len(lignes), 1) if lignes else None
+        ),
+        historique=[dict(
+            date=s.date.strftime("%d/%m/%Y"),
+            horaire=f"{s.heure_debut:%H:%M} - {s.heure_fin:%H:%M}",
+            etudiant=f"{e.prenom} {e.nom}", matricule=e.matricule,
+            heures=round(services.heures_seance(s), 2)
+        ) for _, e, s in absences[debut:debut + limite]],
+        page=numero_page, pages=pages, total=total
+    )

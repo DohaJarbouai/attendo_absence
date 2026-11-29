@@ -11,7 +11,7 @@ from models import db, Administrateur, Enseignant, Filiere, Seance, Presence
 IMG = ["data:image/jpeg;base64,AAAA"] * 4
 
 def fabrique(**cfg):
-    a = create_app(dict(TESTING=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t", **cfg))
+    a = create_app(dict(TESTING=True, LIVENESS_TEST_BYPASS=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t", **cfg))
     with a.app_context():
         db.session.add(Administrateur(nom="Admin", prenom="Ad", email="admin@ecole.ma", mot_de_passe_hash=generate_password_hash("Admin12345")))
         db.session.add(Enseignant(nom="Benali", prenom="Pr", email="b@e.ma", mot_de_passe_hash=generate_password_hash("Enseignant1")))
@@ -32,7 +32,7 @@ def prof(app): return login(app, "enseignant", "b@e.ma", "Enseignant1")
 def etudiant(app, n, filiere="GL1"):
     c = app.test_client()
     assert c.post("/api/etudiants/inscription", json=dict(prenom=f"E{n}", nom="Test", matricule=f"GL-2026-0{n}", email=f"e{n}@e.ma",
-                  password="MotDePasse1", filiere=filiere, visage=IMG)).status_code == 201
+                  password="MotDePasse1", filiere=filiere, visage=IMG, consentement=True)).status_code == 201
     assert c.post("/connexion", data=dict(role="etudiant", email=f"e{n}@e.ma", password="MotDePasse1")).status_code == 302
     return c
 
@@ -69,10 +69,17 @@ def test_historique_filtres_et_csv(app):
 
 # ---------- statistiques + email d'avertissement (US06, US10) ----------
 def test_statistiques_et_email_de_seuil(app):
+    import mailer
+    from models import EmailAvertissement
     p, sid = scenario(app, seuil=2)      # la séance dure 2 h : l'absent atteint exactement le seuil
     with mail.record_messages() as boite:
         r = p.post(f"/api/seances/{sid}/terminer").get_json()
-    assert r["absents"][0]["seuil_atteint"] is True and r["absents"][0]["email_envoye"] is True
+        assert r["absents"][0]["email_envoye"] is False
+        assert r["absents"][0]["email_statut"] == "en_attente"
+        with app.app_context():
+            assert mailer.traiter_attente()["envoyes"] == 1
+            assert EmailAvertissement.query.one().statut == "envoye"
+    assert r["absents"][0]["seuil_atteint"] is True
     assert len(boite) == 1 and boite[0].recipients == ["e2@e.ma"]
     s = admin(app).get("/api/admin/statistiques").get_json(); k = s["kpis"]
     assert k["etudiants"] == 2 and k["taux_absence_moyen"] == 50.0 and k["alertes_seuil"] == 1 and k["seances_mois"] >= 1

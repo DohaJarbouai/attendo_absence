@@ -10,6 +10,7 @@ CREATE TABLE filiere (
 	UNIQUE (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
 CREATE TABLE utilisateur (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
 	nom VARCHAR(60) NOT NULL, 
@@ -53,6 +54,19 @@ CREATE TABLE session_active (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_session_active_utilisateur_id ON session_active (utilisateur_id);
 
+CREATE TABLE face_challenge (
+    id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    jeton VARCHAR(64) NOT NULL UNIQUE,
+    session_id INTEGER NOT NULL,
+    actions VARCHAR(32) NOT NULL,
+    expire_le DATETIME NOT NULL,
+    utilise BOOL NOT NULL DEFAULT FALSE,
+    autorise_jusqua DATETIME,
+    FOREIGN KEY (session_id) REFERENCES session_active (id) ON DELETE CASCADE,
+    INDEX ix_face_challenge_session_id (session_id),
+    INDEX ix_face_challenge_expire_le (expire_le)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE presence (
 	id INTEGER NOT NULL AUTO_INCREMENT, 
 	etudiant_id INTEGER NOT NULL, 
@@ -71,4 +85,27 @@ CREATE TABLE seance_filiere (
 	PRIMARY KEY (seance_id, filiere_id), 
 	FOREIGN KEY(seance_id) REFERENCES seance (id), 
 	FOREIGN KEY(filiere_id) REFERENCES filiere (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- US-06 : file durable d'avertissements. Pour une base existante, créer seulement cette table.
+CREATE TABLE email_avertissement (
+    id INTEGER NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    seance_id INTEGER NOT NULL,
+    etudiant_id INTEGER NOT NULL,
+    destinataire VARCHAR(120) NOT NULL,
+    sujet VARCHAR(160) NOT NULL,
+    corps TEXT NOT NULL,
+    message_id VARCHAR(100) NOT NULL UNIQUE,
+    statut VARCHAR(16) NOT NULL DEFAULT 'en_attente',
+    tentatives INTEGER NOT NULL DEFAULT 0,
+    prochaine_tentative DATETIME NOT NULL,
+    reservation VARCHAR(32),
+    derniere_erreur VARCHAR(100),
+    cree_le DATETIME NOT NULL,
+    envoye_le DATETIME,
+    CONSTRAINT uq_avertissement_seance_etudiant UNIQUE (seance_id, etudiant_id),
+    FOREIGN KEY (seance_id) REFERENCES seance (id),
+    FOREIGN KEY (etudiant_id) REFERENCES utilisateur (id),
+    INDEX ix_email_avertissement_statut (statut),
+    INDEX ix_email_avertissement_prochaine_tentative (prochaine_tentative)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

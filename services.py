@@ -12,9 +12,14 @@ def heures_seance(s):
     return (datetime.combine(s.date, s.heure_fin) - datetime.combine(s.date, s.heure_debut)).seconds / 3600
 
 
+def debut_atteint(s):
+    """La date et l'heure de début sont atteintes (heure locale du serveur)."""
+    return datetime.combine(s.date, s.heure_debut) <= datetime.now()
+
+
 def fin_passee(s):
-    """Heure de fin dépassée (heure locale du serveur)."""
-    return datetime.combine(s.date, s.heure_fin) < datetime.now()
+    """La date et l'heure de fin sont atteintes (heure locale du serveur)."""
+    return datetime.combine(s.date, s.heure_fin) <= datetime.now()
 
 
 def heures_absence(etudiant_id, enseignant_id):
@@ -25,6 +30,18 @@ def heures_absence(etudiant_id, enseignant_id):
 
 
 def cloturer(s):
+    """Clôture atomique, y compris les avertissements ; annule en cas d'échec."""
+    try:
+        return _cloturer(s)
+    except IntegrityError:
+        db.session.rollback()
+        return None
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def _cloturer(s):
     """EF-10 : clôture la séance, marque absent tout étudiant des filières concernées sans présence,
     et prévient par email (US06) ceux qui franchissent le seuil de l'enseignant.
     Retourne la liste des absents, ou None si la séance était déjà clôturée (ou clôturée en même temps par une autre requête)."""
@@ -35,11 +52,6 @@ def cloturer(s):
     absents = [e for e in Etudiant.query.filter(Etudiant.filiere_id.in_(ids)).order_by(Etudiant.nom) if e.id not in deja] if ids else []
     db.session.add_all([Presence(etudiant_id=e.id, seance_id=s.id, statut="absent") for e in absents])
     s.statut = "terminee"
-    try:
-        db.session.commit()
-    except IntegrityError:   # une autre requête vient de clôturer la même séance
-        db.session.rollback()
-        return None
     ens = db.session.get(Enseignant, s.enseignant_id)
     seuil = ens.max_heures_absence or SEUIL_DEFAUT
     h_seance = heures_seance(s)
@@ -47,9 +59,11 @@ def cloturer(s):
     for e in absents:
         h = heures_absence(e.id, ens.id)
         franchi = (h - h_seance) < seuil <= h   # l'email part une seule fois : à la séance qui fait atteindre le seuil
-        envoye = mailer.avertir_etudiant(e, ens, h, seuil) if franchi else False
+        if franchi:
+            mailer.preparer_avertissement(e, ens, h, seuil, s.id)
         sortie.append(dict(id=e.id, nom=f"{e.prenom} {e.nom}", matricule=e.matricule, heures_absence=round(h, 1),
-                           seuil_atteint=h >= seuil, email_envoye=envoye))
+                           seuil_atteint=h >= seuil, email_envoye=False, email_statut="en_attente" if franchi else None))
+    db.session.commit()  # absences ET avertissements persistés ensemble
     return sortie
 
 

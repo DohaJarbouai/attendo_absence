@@ -10,18 +10,19 @@ function liveQR(seed){const box=$('#qr'),ring=box.closest('.ring'),lab=$('#qrt')
  const mk=()=>{t0=Date.now();box.innerHTML='';new QRCode(box,{text:`ATT-${seed}-${t0.toString(36)}-${Math.random().toString(36).slice(2,8)}`,width:200,height:200})};
  mk();return setInterval(()=>{const l=10-(Date.now()-t0)/1000;if(l<=0)return mk();ring.style.setProperty('--p',l/10);lab.textContent=Math.ceil(l)+' s'},100)}
 
-/* Caméra et parcours de reconnaissance du visage (4 consignes, 1 image par consigne) */
-async function cam(v,mode){const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:mode||'user'},audio:false});v.srcObject=s;await v.play();return s}
+/* Captures en mémoire : deux images par pose, dans l'ordre du défi serveur. */
+async function cam(v,mode){const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:mode||'user'},audio:false});v.srcObject=s;try{await v.play();return s}catch(e){stopCam(s);v.srcObject=null;throw e}}
 const stopCam=s=>s&&s.getTracks().forEach(t=>t.stop());
 function snap(v){const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*v.videoHeight/v.videoWidth)||240;c.getContext('2d').drawImage(v,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.7)}
-async function faceFlow(box){const v=$('video',box),hint=$('.hint',box),bar=$('.bar i',box),frames=[];let s;
+async function faceFlow(box,actions=['face','gauche','droite']){const v=$('video',box),hint=$('.hint',box),bar=$('.bar i',box),frames=[];let s;
  let ch=box.nextElementSibling;if(!ch||!ch.classList.contains('chips')){ch=document.createElement('ul');ch.className='chips';box.after(ch)}
- const lab=['Face caméra','Clignement','Tête à gauche','Tête à droite'],say=['Regardez la caméra','Clignez des yeux','Tournez la tête à gauche','Tournez la tête à droite'];
- ch.innerHTML=lab.map(t=>`<li>${t}</li>`).join('');box.classList.remove('ok');
+ const lab={face:'Face caméra',gauche:'Tête à gauche',droite:'Tête à droite'},say={face:'Regardez la caméra et gardez la tête droite',gauche:'Tournez doucement vers votre épaule gauche, puis maintenez la position',droite:'Tournez doucement vers votre épaule droite, puis maintenez la position'};
+ ch.innerHTML=actions.map(a=>`<li>${lab[a]}</li>`).join('');box.classList.remove('ok');
  try{s=await cam(v)}catch(e){hint.textContent='Caméra inaccessible : autorisez-la dans votre navigateur.';throw e}
- box.classList.add('live');
- for(let i=0;i<4;i++){ch.children[i].className='now';hint.textContent=say[i];bar.style.width=(i/4*100)+'%';await sleep(2200);frames.push(snap(v));ch.children[i].className='done';navigator.vibrate&&navigator.vibrate(30)}
- bar.style.width='100%';stopCam(s);box.classList.remove('live');box.classList.add('ok');hint.textContent='Visage capturé';toast('Visage capturé','ok');return frames}
+ try{box.classList.add('live');
+  for(let i=0;i<actions.length;i++){ch.children[i].className='now';hint.textContent=say[actions[i]];bar.style.width=(i/actions.length*100)+'%';await sleep(1700);frames.push(snap(v));await sleep(400);frames.push(snap(v));ch.children[i].className='done';navigator.vibrate&&navigator.vibrate(30)}
+  bar.style.width='100%';hint.textContent='Captures terminées. Vérification en cours…';return frames
+ }finally{stopCam(s);v.srcObject=null;box.classList.remove('live')}}
 
 const pages={
 home(){liveQR('demo')},
@@ -37,7 +38,7 @@ register(){const f=$('#regf'),e1=$('#e1'),e2=$('#e2');let frames=null;
  $('#back').onclick=()=>go(1);
  $('#scanface').onclick=async()=>{e2.textContent='';if(!$('#consent').checked){e2.textContent='Cochez le consentement pour continuer.';return}
   $('#scanface').disabled=true;try{frames=await faceFlow($('#face'));$('#scanface').hidden=true;$('#send').hidden=false}catch(x){e2.textContent='Impossible de scanner le visage. Réessayez.'}$('#scanface').disabled=false};
- f.onsubmit=async ev=>{ev.preventDefault();if(!frames)return;const body=Object.fromEntries(new FormData(f));delete body.password2;body.visage=frames;
+ f.onsubmit=async ev=>{ev.preventDefault();if(!frames)return;if(!$('#consent').checked){e2.textContent='Cochez le consentement pour continuer.';return}const body=Object.fromEntries(new FormData(f));delete body.password2;body.visage=frames;body.consentement=true;
   const r=await api('/api/etudiants/inscription',body);if(r.ok)location.href='/connexion';else e2.textContent=r.erreur||"Inscription impossible."}},
 
 student(){const fin=+$('#sess').dataset.fin*1000;
@@ -47,11 +48,12 @@ student(){const fin=+$('#sess').dataset.fin*1000;
  let busy=false;const send=async tok=>{if(busy)return;busy=true;const r=await api('/api/presence',{jeton_qr:tok});
   if(r.ok)done(true,'Présence enregistrée','Enregistrée à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'. Vous pouvez fermer cette page.');else done(false,'Présence non enregistrée',r.erreur||'Réessayez.')};
  $('#vstart').onclick=async()=>{$('#e2').textContent='';$('#vstart').disabled=true;
-  try{const fr=await faceFlow($('#face'));const r=await api('/api/visage/verification',{images:fr});
+  try{const defi=await api('/api/visage/defi',{});if(!defi.ok){$('#e2').textContent=defi.erreur||'Impossible de préparer la vérification.';return}
+   const fr=await faceFlow($('#face'),defi.actions);const r=await api('/api/visage/verification',{images:fr,defi:defi.defi});
    if(!r.ok)return done(false,'Visage non reconnu',r.erreur||'Le scan est bloqué. Réessayez.');
    show('st-scan');const v=$('#st-scan video'),c=document.createElement('canvas'),x=c.getContext('2d');await cam(v,'environment').catch(()=>cam(v));
    (function loop(){if(busy)return;if(v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,0,0);const q=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(q&&q.data){stopCam(v.srcObject);return send(q.data)}}requestAnimationFrame(loop)})()
-  }catch(e){$('#e2').textContent='Vérification impossible. Vérifiez l\u2019accès à la caméra.'}$('#vstart').disabled=false};
+  }catch(e){$('#e2').textContent='Vérification impossible. Vérifiez l\u2019accès à la caméra.'}finally{$('#vstart').disabled=false}};
  $('#estart').onclick=async()=>{const e3=$('#e3');e3.textContent='';if(!$('#consent2').checked){e3.textContent='Cochez le consentement pour continuer.';return}
   $('#estart').disabled=true;
   try{const fr=await faceFlow($('#face2'));const r=await api('/api/visage/enregistrement',{images:fr,consentement:true});
@@ -64,28 +66,93 @@ teacher(){let timer,poll,qrt,sid=0,tot=0;
  const stop=()=>{clearInterval(timer);clearInterval(poll);clearInterval(qrt)};
  /* Jeton signé renouvelé toutes les 10 s par le serveur (GET /api/seances/<id>/qr) */
  const live=async s=>{sid=s.id;tot=s.total;$('#tot').textContent=tot;$('#pres').textContent=0;$('#lt').textContent=`${s.filieres.join(' + ')} · ${s.debut}–${s.fin}`;
-  $('#empty').hidden=true;$('#liveon').hidden=false;$('#abs').hidden=true;$('#endS').hidden=false;$('#feed').innerHTML='';$('#pb').style.width=0;stop();
+  $('#empty').hidden=true;$('#liveon').hidden=false;$('#abs').hidden=true;$('#endS').hidden=false;$('#endS').style.display='';$('#feed').innerHTML='';$('#pb').style.width=0;stop();
   const box=$('#qr'),ring=box.closest('.ring'),lab=$('#qrt');let t0=0;
   const mk=async()=>{const r=await api('/api/seances/'+sid+'/qr',undefined,'GET');if(!r.ok)return;t0=Date.now();box.innerHTML='';new QRCode(box,{text:r.jeton,width:200,height:200})};
   await mk();timer=setInterval(()=>{const l=10-(Date.now()-t0)/1000;if(l<=0)return mk();ring.style.setProperty('--p',l/10);lab.textContent=Math.ceil(l)+' s'},100);
   const refresh=async()=>{const r=await api('/api/seances/'+sid+'/presences',undefined,'GET');if(!r.ok)return;
    $('#pres').textContent=r.presents;$('#tot').textContent=r.total;$('#pb').style.width=(r.total?r.presents/r.total*100:0)+'%';
-   $('#feed').innerHTML=r.derniers.map(d=>`<li><b></b><span>${hm(d.heure)}</span></li>`).join('');$$('#feed li b').forEach((el,i)=>el.textContent=r.derniers[i].nom)};
-  await refresh();poll=setInterval(refresh,2000)};
+   $('#feed').innerHTML=r.derniers.map(d=>`<li><b></b><span>${hm(d.heure)}</span></li>`).join('');$$('#feed li b').forEach((el,i)=>el.textContent=r.derniers[i].nom);
+   if(r.statut==='terminee'){
+    stop();$('#endS').hidden=true;$('#endS').style.display='none';
+    $('#qr').innerHTML='<p class="muted">Séance terminée</p>';
+    lab.textContent='—';ring.style.setProperty('--p',0);
+    chargerHistoriqueEnseignant();return false;
+   }
+   return true;
+  };
+  if(await refresh()!==false)poll=setInterval(refresh,2000)};
  $('#seanceF').onsubmit=async e=>{e.preventDefault();const f=e.target,fl=$$('[name=f]:checked',f);$('#e1').textContent='';
   if(!fl.length||fl.length>2){$('#e1').textContent='Choisissez une ou deux filières.';return}
   if(f.fin.value<=f.debut.value){$('#e1').textContent='L\u2019heure de fin doit suivre l\u2019heure de début.';return}
   const r=await api('/api/seances',{filieres:fl.map(i=>i.value),date:f.date.value,debut:f.debut.value,fin:f.fin.value});
   if(!r.ok){$('#e1').textContent=r.erreur||'Création impossible. Réessayez.';return}
-  await live(r.seance);toast('Séance lancée : le QR est affiché','ok')};
+  await live(r.seance);chargerHistoriqueEnseignant();toast('Séance lancée : le QR est affiché','ok')};
  $('#fs').onclick=()=>$('.qrbig').requestFullscreen&&$('.qrbig').requestFullscreen();
- $('#endS').onclick=async()=>{const r=await api('/api/seances/'+sid+'/terminer',{});if(!r.ok){toast(r.erreur||'Impossible de terminer','bad');return}
-  stop();$('#endS').hidden=true;$('#abs').hidden=false;$('#qr').innerHTML='<p class="muted">Séance terminée</p>';
+ $('#endS').onclick=async()=>{const r=await api('/api/seances/'+sid+'/terminer',{});if(!r.ok){toast(r.erreur||'Impossible de terminer','bad');return}chargerHistoriqueEnseignant();
+  stop();$('#endS').hidden=true;$('#endS').style.display='none';$('#abs').hidden=false;$('#qr').innerHTML='<p class="muted">Séance terminée</p>';
   const L=$('#abl');L.innerHTML='';if(!r.absents.length){L.innerHTML='<li>Aucun absent</li>';return}
-  r.absents.forEach(a=>{const li=document.createElement('li');li.textContent=`${a.nom} (${a.matricule||'—'}) · ${a.heures_absence} h d\u2019absence`+(a.seuil_atteint?' · seuil atteint'+(a.email_envoye?' (email envoyé)':''):'');L.append(li)})};
+  r.absents.forEach(a=>{const li=document.createElement('li');li.textContent=`${a.nom} (${a.matricule||'—'}) · ${a.heures_absence} h d\u2019absence`+(a.seuil_atteint?' · seuil atteint'+(a.email_envoye?' (email accepté par le serveur mail)':a.email_statut==='en_attente'?' (email en attente)':''):'');L.append(li)})};
  $('#seuilF').onsubmit=async e=>{e.preventDefault();const r=await api('/api/seuil',{heures:+$('#seuil').value});$('#ok').textContent=r.ok?'Seuil enregistré':(r.erreur||'');setTimeout(()=>$('#ok').textContent='',2500)};
  $('#seanceF').date.value=new Date().toISOString().slice(0,10);
- api('/api/seances/en-cours',undefined,'GET').then(r=>{if(r.ok&&r.seance)live(r.seance)})},
+ api('/api/seances/en-cours',undefined,'GET').then(r=>{if(r.ok&&r.seance)live(r.seance)});
+
+ const choixFiliere=$('#ens-filiere'), erreurHistorique=$('#ens-erreur');
+ let pageHistorique=1, derniereRequete=0;
+ const nombreFR=n=>Number(n).toLocaleString('fr-FR');
+
+ async function chargerHistoriqueEnseignant(){
+  const requete=++derniereRequete;
+  erreurHistorique.hidden=true;
+  const params=new URLSearchParams({page:String(pageHistorique)});
+  if(choixFiliere.value)params.set('filiere',choixFiliere.value);
+  $('#ens-stats').setAttribute('aria-busy','true');
+  const r=await api('/api/enseignant/absences?'+params,undefined,'GET');
+  if(requete!==derniereRequete)return;
+  $('#ens-stats').setAttribute('aria-busy','false');
+  if(!r.ok){
+   if(r.status===401){location.href='/connexion';return}
+   erreurHistorique.textContent=r.erreur||'Chargement impossible.';
+   erreurHistorique.hidden=false;
+   return;
+  }
+  pageHistorique=r.page;
+  const s=r.statistiques, cartes=$('#ens-stats');
+  cartes.replaceChildren();
+  const indicateurs=[['Séances',s.seances],['Absences',s.absences],
+   ["Heures d'absence",nombreFR(s.heures_absence)+' h'],
+   ["Taux d'absence",s.taux_absence===null?'—':nombreFR(s.taux_absence)+' %']];
+  for(const [libelle,valeur] of indicateurs){
+   const carte=document.createElement('div'), chiffre=document.createElement('b');
+   chiffre.textContent=valeur;
+   carte.append(chiffre,document.createTextNode(libelle));cartes.append(carte);
+  }
+  const tableau=$('#ens-historique');tableau.replaceChildren();
+  for(const absence of r.historique){
+   const ligne=document.createElement('tr');
+   for(const valeur of [absence.date,absence.horaire,absence.etudiant,
+                       absence.matricule||'—',nombreFR(absence.heures)+' h']){
+    const cellule=document.createElement('td');cellule.textContent=valeur;ligne.append(cellule);
+   }
+   tableau.append(ligne);
+  }
+  if(!r.historique.length){
+   const ligne=document.createElement('tr'),cellule=document.createElement('td');
+   cellule.colSpan=5;cellule.textContent='Aucune absence.';
+   ligne.append(cellule);tableau.append(ligne);
+  }
+  $('#ens-navigation').hidden=r.pages<=1;
+  $('#ens-navigation').style.display=r.pages>1?'flex':'none';
+  $('#ens-pagination').textContent=`${r.page} / ${r.pages}`;
+  $('#ens-precedent').disabled=r.page<=1;
+  $('#ens-suivant').disabled=r.page>=r.pages;
+ }
+ choixFiliere.onchange=()=>{pageHistorique=1;chargerHistoriqueEnseignant()};
+ $('#ens-actualiser').onclick=()=>chargerHistoriqueEnseignant();
+ $('#ens-precedent').onclick=()=>{pageHistorique=Math.max(1,pageHistorique-1);chargerHistoriqueEnseignant()};
+ $('#ens-suivant').onclick=()=>{pageHistorique++;chargerHistoriqueEnseignant()};
+ chargerHistoriqueEnseignant();
+},
 
 admin(){
  /* Tout vient maintenant de l'API réelle : comptes, filières (/api/admin/...), historique, statistiques et indicateurs. */

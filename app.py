@@ -32,12 +32,15 @@ def create_app(config=None):
         SQLALCHEMY_DATABASE_URI=db_uri(), SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True, "pool_recycle": 280},  # reconnexion si MySQL coupe la connexion
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=2_000_000,
         SEND_FILE_MAX_AGE_DEFAULT=0, TEMPLATES_AUTO_RELOAD=True,
-        SESSION_HOURS=2, SESSION_HOURS_STAFF=8, QR_VALIDITY=10, QR_TOLERANCE=3,        FACE_THRESHOLD=0.5, FACE_MIN_MOUVEMENT=2.0, FACE_VALID_SECONDS=300,
+        SESSION_HOURS=2, SESSION_HOURS_STAFF=8, QR_VALIDITY=10, QR_TOLERANCE=3, FACE_THRESHOLD=0.5, FACE_VALID_SECONDS=300,
         FACE_DEV=os.environ.get("FACE_DEV", "1") == "1",   # FACE_DEV=0 en production
+        LIVENESS_MODEL=os.environ.get("LIVENESS_MODEL", os.path.join(app.root_path, "assets", "face_landmarker.task")),
+        LIVENESS_TEST_BYPASS=False,  # ignoré hors TESTING ; FACE_DEV ne contourne pas le vivant
         # Emails d'avertissement (US06) : Flask-Mail
         MAIL_SERVER=os.environ.get("MAIL_SERVER", ""), MAIL_PORT=int(os.environ.get("MAIL_PORT", 587)),
         MAIL_USE_TLS=os.environ.get("MAIL_USE_TLS", "1") == "1", MAIL_USERNAME=os.environ.get("MAIL_USERNAME"),
         MAIL_PASSWORD=os.environ.get("MAIL_PASSWORD"),
+        MAIL_USE_SSL=os.environ.get("MAIL_USE_SSL", "0") == "1", MAIL_TIMEOUT=10,
         MAIL_DEFAULT_SENDER=os.environ.get("MAIL_DEFAULT_SENDER", "attendo@localhost"),
         # EF-10 : clôture automatique à l'heure de fin (désactivée en tests, car les séances de test ont des heures fixes)
         AUTO_CLOTURE=not (config or {}).get("TESTING", False))
@@ -85,6 +88,27 @@ def create_app(config=None):
         """EF-10 : clôture les séances dont l'heure de fin est passée.
         À planifier toutes les 5 minutes (Planificateur de tâches Windows ou cron) : flask --app app cloturer-seances"""
         print(f"{services.cloturer_expirees()} séance(s) clôturée(s).")
+
+    @app.cli.command("surveiller-seances")
+    @click.option("--intervalle", default=15, show_default=True,
+                  type=click.IntRange(1, 3600), help="Secondes entre deux vérifications.")
+    def surveiller_seances(intervalle):
+        """Clôture les séances et reprend les emails en attente, sans visite du site."""
+        from surveillance import surveiller
+        if not app.config.get("AUTO_CLOTURE"):
+            raise click.ClickException("La clôture automatique est désactivée.")
+        click.echo(f"Surveillance active : vérification toutes les {intervalle} secondes. Ctrl+C pour arrêter.")
+        try:
+            surveiller(app, intervalle)
+        except KeyboardInterrupt:
+            click.echo("\nSurveillance arrêtée.")
+
+    @app.cli.command("envoyer-avertissements")
+    def envoyer_avertissements():
+        """Tente un lot d'emails en attente (la surveillance le fait aussi automatiquement)."""
+        import mailer
+        resultat = mailer.traiter_attente()
+        click.echo(f"{resultat['envoyes']} accepté(s) par SMTP ; {resultat['echecs']} échec(s), conservé(s) pour réessai.")
 
     @app.cli.command("seed-charge")
     @click.option("--n", default=120, show_default=True, help="Nombre d'étudiants à créer.")
