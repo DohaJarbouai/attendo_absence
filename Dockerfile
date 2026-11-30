@@ -1,10 +1,11 @@
 FROM python:3.14-slim-bookworm
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Africa/Casablanca
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Africa/Casablanca HOME=/home/attendo
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgl1 libglib2.0-0 libgomp1 libportaudio2 tzdata \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --home-dir /home/attendo --uid 10001 attendo
 
 WORKDIR /app
 COPY requirements.txt .
