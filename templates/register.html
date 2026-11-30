@@ -1,20 +1,55 @@
-{% extends "base.html" %}{% block title %}Inscription · Attendo{% endblock %}{% block page %}register{% endblock %}
-{% block content %}<section class="auth card wide">
-<h1>Créer mon compte étudiant</h1>
-<p class="muted">Étape <b id="stepn">1</b> sur 2 : <span id="stept">vos informations</span></p>
+{% extends "auth_base.html" %}
+{% block title %}Inscription · Attendo{% endblock %}
+{% block page %}register{% endblock %}
+{% block auth_nav %}<a href="{{ url_for('etudiant.connexion') }}">Se connecter</a>{% endblock %}
+
+{% block auth_scene %}
+<p class="auth-scene-title">Votre présence, <span>en un scan.</span></p>
+<p>Une fois inscrit, vérifiez votre visage et scannez le QR de votre séance.</p>
+{% endblock %}
+
+{% block auth_form %}
+<h1 id="auth-title">Créer mon compte étudiant</h1>
+<p class="auth-sr-only" role="status">Étape <b id="stepn">1</b> sur 2, <span id="stept">vos informations</span></p>
+<ol class="auth-progress" aria-label="Étapes de l’inscription" role="list">
+  <li><span aria-hidden="true">1</span> Informations</li>
+  <li><span aria-hidden="true">2</span> Visage</li>
+</ol>
+
 <form id="regf" novalidate>
-<div id="s1" class="two">
-<label>Prénom<input name="prenom" required></label><label>Nom<input name="nom" required></label>
-<label>Matricule<input name="matricule" required></label>
-<label>Filière<select name="filiere" required><option value="">Choisir…</option>{% for f in filieres %}<option value="{{ f.code }}">{{ f.nom }}</option>{% endfor %}</select></label>
-<label class="full">Email<input type="email" name="email" required></label>
-<label>Mot de passe<input type="password" name="password" minlength="8" required><i class="meter"><b></b></i></label>
-<label>Confirmer<input type="password" name="password2" required></label>
-<p class="err full" id="e1" role="alert"></p>
-<button class="btn big full" type="button" id="next">Continuer vers l'enregistrement du visage</button></div>
-<div id="s2" hidden>
-<div class="face" id="face"><video playsinline muted></video><div class="oval"></div><p class="hint">Autorisez la caméra, puis cadrez votre visage.</p><div class="bar"><i></i></div></div>
-<label class="check"><input type="checkbox" id="consent"> J'accepte que mon visage soit enregistré sous forme chiffrée. Aucune photo n'est conservée.</label>
-<p class="err" id="e2" role="alert"></p>
-<div class="row"><button class="btn ghost" type="button" id="back">Retour</button><button class="btn big" type="button" id="scanface">Scanner mon visage</button><button class="btn big" type="submit" id="send" hidden>Créer mon compte</button></div></div>
-</form></section>{% endblock %}
+  <div id="s1" class="auth-fields">
+    <label>Prénom<input name="prenom" autocomplete="given-name" required></label>
+    <label>Nom<input name="nom" autocomplete="family-name" required></label>
+    <label>Matricule<input name="matricule" required></label>
+    <label>Filière
+      <select name="filiere" required>
+        <option value="">Choisir ma filière</option>
+        {% for f in filieres %}<option value="{{ f.code }}">{{ f.nom }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="auth-full">Adresse e-mail<input type="email" name="email" autocomplete="email" required></label>
+    <label>Mot de passe
+      <input type="password" name="password" minlength="8" autocomplete="new-password" aria-describedby="password-aide" required>
+      <i class="meter" aria-hidden="true"><b></b></i>
+      <small id="password-aide">8 caractères minimum</small>
+    </label>
+    <label>Confirmer le mot de passe<input type="password" name="password2" autocomplete="new-password" required></label>
+    <p class="err auth-full" id="e1" role="alert"></p>
+    <button class="auth-button auth-primary auth-full" type="button" id="next">Continuer vers le scan <span aria-hidden="true">→</span></button>
+  </div>
+  <div id="s2" role="group" aria-label="Enregistrement du visage" tabindex="-1" hidden>
+    <div class="face" id="face">
+      <video playsinline muted></video><div class="oval" aria-hidden="true"></div>
+      <p class="hint" aria-live="polite">Autorisez la caméra, puis cadrez votre visage.</p>
+      <div class="bar" aria-hidden="true"><i></i></div>
+    </div>
+    <label class="check auth-consent"><input type="checkbox" id="consent"> J’accepte que mon visage soit enregistré sous forme chiffrée. Aucune photo n’est conservée.</label>
+    <p class="err" id="e2" role="alert"></p>
+    <div class="auth-step-actions">
+      <button class="auth-button auth-secondary" type="button" id="back">Retour</button>
+      <button class="auth-button auth-primary" type="button" id="scanface">Scanner mon visage</button>
+      <button class="auth-button auth-primary" type="submit" id="send" hidden>Créer mon compte</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

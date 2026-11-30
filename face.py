@@ -1,35 +1,121 @@
-"""Reconnaissance faciale (EF-02, EF-08). Utilise face_recognition si installé ; sinon mode DEV (FACE_DEV)."""
-import base64, io
-from flask import current_app
-try:
-    import numpy as np, face_recognition
-    from PIL import Image
-    DISPO = True
-except ImportError:
-    DISPO = False
+"""Correspondance faciale individuelle avec OpenCV YuNet et SFace."""
+from pathlib import Path
+from threading import Lock
 
-def _imgs(frames): return [np.array(Image.open(io.BytesIO(base64.b64decode(f.split(",", 1)[-1]))).convert("RGB")) for f in frames]
+from flask import current_app
+
+from liveness import ServiceIndisponible, decoder_images
+
+_creation = Lock()
+_FORMAT = b"SFACE1\0"
+_TAILLE = 128
+
+
+def _moteur():
+    with _creation:
+        if "face_identity" in current_app.extensions:
+            return current_app.extensions["face_identity"]
+        try:
+            import cv2
+            import numpy as np
+        except ImportError as e:
+            raise ServiceIndisponible("Dépendances de la reconnaissance faciale absentes.") from e
+        assets = Path(current_app.root_path) / "assets"
+        try:
+            detecteur = cv2.FaceDetectorYN.create(
+                str(assets / "face_detection_yunet_2026may.onnx"), "", (320, 320), 0.8)
+            reconnaissance = cv2.FaceRecognizerSF.create(
+                str(assets / "face_recognition_sface_2021dec.onnx"), "")
+        except cv2.error as e:
+            current_app.logger.error("Initialisation de la reconnaissance faciale impossible.")
+            raise ServiceIndisponible("Service de reconnaissance faciale indisponible.") from e
+        moteur = (cv2, np, detecteur, reconnaissance, Lock())
+        current_app.extensions["face_identity"] = moteur
+        return moteur
+
+
+def _normaliser(np, vecteur):
+    norme = np.linalg.norm(vecteur)
+    if not np.isfinite(norme) or norme <= 0:
+        raise ValueError("Gabarit facial illisible.")
+    return vecteur / norme
+
 
 def _analyser(frames):
-    imgs = _imgs(frames)
-    encs = [e[0] for e in (face_recognition.face_encodings(i) for i in imgs) if len(e) == 1]  # un seul visage par image
-    mvt = np.mean([np.abs(imgs[i].astype(int) - imgs[i + 1].astype(int)).mean() for i in range(len(imgs) - 1)])
-    return encs, mvt
+    images = decoder_images(frames)
+    cv2, np, detecteur, reconnaissance, lock = _moteur()
+    encodages = []
+    with lock:
+        try:
+            for rgb in images:
+                image = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                detecteur.setInputSize((image.shape[1], image.shape[0]))
+                _, visages = detecteur.detect(image)
+                if visages is None or len(visages) != 1:
+                    raise ValueError("Un seul visage doit être visible sur chaque capture. Placez-vous face à la lumière.")
+                visage = reconnaissance.alignCrop(image, visages[0])
+                vecteur = reconnaissance.feature(visage).reshape(_TAILLE)
+                encodages.append(_normaliser(np, vecteur).copy())
+        except cv2.error as e:
+            current_app.logger.error("Analyse de reconnaissance faciale impossible.")
+            raise ServiceIndisponible("Service de reconnaissance faciale indisponible.") from e
+    return np, np.stack(encodages)
+
 
 def enroller(frames):
-    """Retourne (gabarit_en_clair, erreur). Les photos ne sont jamais conservées."""
-    if not DISPO:
-        return (b"DEV", None) if current_app.config["FACE_DEV"] else (None, "Service de reconnaissance indisponible.")
-    encs, _ = _analyser(frames)
-    if len(encs) < 3: return None, "Visage non détecté de façon fiable. Placez-vous face à la lumière, seul(e) dans le cadre."
-    return np.mean(encs, axis=0).astype("float64").tobytes(), None
+    """Enregistre un gabarit versionné à partir des captures du même visage."""
+    if current_app.config["FACE_DEV"]:
+        return b"DEV", None
+    try:
+        np, encodages = _analyser(frames)
+        reference = _normaliser(np, encodages.mean(axis=0))
+    except ValueError as e:
+        return None, str(e)
+    if np.min(encodages @ encodages[0]) < current_app.config["FACE_COSINE_THRESHOLD"]:
+        return None, "Les captures ne correspondent pas au même visage. Recommencez l’enregistrement."
+    return _FORMAT + reference.astype("<f4").tobytes(), None
+
+
+def erreur_gabarit(ref):
+    if ref == b"DEV" and current_app.config["FACE_DEV"]:
+        return None
+    if not ref.startswith(_FORMAT) or len(ref) != len(_FORMAT) + _TAILLE * 4:
+        return "Gabarit incompatible. Demandez à l’administrateur de réinitialiser votre visage."
+    return None
+
+
+def visage_deja_enregistre(gabarit, autres_gabarits):
+    """Compare les gabarits réels au même seuil que la vérification du visage."""
+    if gabarit == b"DEV":
+        return False
+    import numpy as np
+
+    reference = _normaliser(np, np.frombuffer(gabarit, dtype="<f4", offset=len(_FORMAT)))
+    seuil = current_app.config["FACE_COSINE_THRESHOLD"]
+    for autre in autres_gabarits:
+        if autre == b"DEV" or erreur_gabarit(autre):
+            continue
+        try:
+            candidat = _normaliser(np, np.frombuffer(autre, dtype="<f4", offset=len(_FORMAT)))
+        except ValueError:
+            continue
+        if reference @ candidat >= seuil:
+            return True
+    return False
+
 
 def verifier(frames, ref):
-    """Retourne (ok, erreur). Vérifie la correspondance et un mouvement entre les images (vivant)."""
-    if ref == b"DEV": return (True, None) if current_app.config["FACE_DEV"] else (False, "Gabarit de démonstration refusé.")
-    if not DISPO: return False, "Service de reconnaissance indisponible."
-    encs, mvt = _analyser(frames)
-    if len(encs) < 2: return False, "Visage non détecté. Placez-vous face à la lumière."
-    if mvt < current_app.config["FACE_MIN_MOUVEMENT"]: return False, "Aucun mouvement détecté : suivez les consignes (clignez, tournez la tête)."
-    d = np.linalg.norm(np.array(encs) - np.frombuffer(ref, dtype="float64"), axis=1)
-    return (True, None) if float(np.median(d)) <= current_app.config["FACE_THRESHOLD"] else (False, "Visage non reconnu.")
+    """Vérifie toutes les captures contre le gabarit du compte connecté."""
+    erreur = erreur_gabarit(ref)
+    if erreur:
+        return False, erreur
+    if ref == b"DEV":
+        return True, None
+    try:
+        np, encodages = _analyser(frames)
+        reference = _normaliser(np, np.frombuffer(ref, dtype="<f4", offset=len(_FORMAT)))
+    except ValueError as e:
+        return False, str(e)
+    if np.min(encodages @ reference) < current_app.config["FACE_COSINE_THRESHOLD"]:
+        return False, "Visage non reconnu."
+    return True, None

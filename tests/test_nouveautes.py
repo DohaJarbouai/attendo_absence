@@ -11,7 +11,7 @@ from models import db, Administrateur, Enseignant, Filiere, Seance, Presence
 IMG = ["data:image/jpeg;base64,AAAA"] * 4
 
 def fabrique(**cfg):
-    a = create_app(dict(TESTING=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t", **cfg))
+    a = create_app(dict(TESTING=True, FACE_DEV=True, LIVENESS_TEST_BYPASS=True, SQLALCHEMY_DATABASE_URI="sqlite://", FACE_KEY=Fernet.generate_key(), SECRET_KEY="t", **cfg))
     with a.app_context():
         db.session.add(Administrateur(nom="Admin", prenom="Ad", email="admin@ecole.ma", mot_de_passe_hash=generate_password_hash("Admin12345")))
         db.session.add(Enseignant(nom="Benali", prenom="Pr", email="b@e.ma", mot_de_passe_hash=generate_password_hash("Enseignant1")))
@@ -29,19 +29,19 @@ def login(app, role, email, pwd):
 def admin(app): return login(app, "administrateur", "admin@ecole.ma", "Admin12345")
 def prof(app): return login(app, "enseignant", "b@e.ma", "Enseignant1")
 
-def etudiant(app, n, filiere="GL1"):
+def etudiant(app, n, filiere="IL1"):
     c = app.test_client()
     assert c.post("/api/etudiants/inscription", json=dict(prenom=f"E{n}", nom="Test", matricule=f"GL-2026-0{n}", email=f"e{n}@e.ma",
-                  password="MotDePasse1", filiere=filiere, visage=IMG)).status_code == 201
+                  password="MotDePasse1", filiere=filiere, visage=IMG, consentement=True)).status_code == 201
     assert c.post("/connexion", data=dict(role="etudiant", email=f"e{n}@e.ma", password="MotDePasse1")).status_code == 302
     return c
 
 def seance(c, **o):
-    d = dict(filieres=["GL1"], date=date.today().isoformat(), debut="08:30", fin="10:30"); d.update(o)
+    d = dict(filieres=["IL1"], date=date.today().isoformat(), debut="08:30", fin="10:30"); d.update(o)
     return c.post("/api/seances", json=d)
 
 def scenario(app, seuil=None):
-    """Séance de 2 h pour GL1 : E1 présent, E2 absent (pas encore clôturée)."""
+    """Séance de 2 h pour IL1 : E1 présent, E2 absent (pas encore clôturée)."""
     p = prof(app)
     if seuil: assert p.post("/api/seuil", json=dict(heures=seuil)).status_code == 200
     sid = seance(p).get_json()["seance"]["id"]
@@ -60,7 +60,7 @@ def test_historique_filtres_et_csv(app):
     j = a.get("/api/admin/historique?statut=absent").get_json()
     assert j["total"] == 1 and j["lignes"][0]["etudiant"] == "E2 Test"
     assert a.get("/api/admin/historique?q=E1").get_json()["total"] == 1
-    assert a.get("/api/admin/historique?filiere=RT1").get_json()["total"] == 0
+    assert a.get("/api/admin/historique?filiere=SITCN1").get_json()["total"] == 0
     assert a.get("/api/admin/historique?du=2999-01-01").get_json()["total"] == 0
     r = a.get("/api/admin/historique.csv")
     assert r.status_code == 200 and r.data.startswith("\ufeff".encode()) and b"Absent" in r.data
@@ -69,14 +69,21 @@ def test_historique_filtres_et_csv(app):
 
 # ---------- statistiques + email d'avertissement (US06, US10) ----------
 def test_statistiques_et_email_de_seuil(app):
+    import mailer
+    from models import EmailAvertissement
     p, sid = scenario(app, seuil=2)      # la séance dure 2 h : l'absent atteint exactement le seuil
     with mail.record_messages() as boite:
         r = p.post(f"/api/seances/{sid}/terminer").get_json()
-    assert r["absents"][0]["seuil_atteint"] is True and r["absents"][0]["email_envoye"] is True
+        assert r["absents"][0]["email_envoye"] is False
+        assert r["absents"][0]["email_statut"] == "en_attente"
+        with app.app_context():
+            assert mailer.traiter_attente()["envoyes"] == 1
+            assert EmailAvertissement.query.one().statut == "envoye"
+    assert r["absents"][0]["seuil_atteint"] is True
     assert len(boite) == 1 and boite[0].recipients == ["e2@e.ma"]
     s = admin(app).get("/api/admin/statistiques").get_json(); k = s["kpis"]
     assert k["etudiants"] == 2 and k["taux_absence_moyen"] == 50.0 and k["alertes_seuil"] == 1 and k["seances_mois"] >= 1
-    assert {f["code"]: f["taux"] for f in s["par_filiere"]}["GL1"] == 50.0 and len(s["hebdo"]) == 1
+    assert {f["code"]: f["taux"] for f in s["par_filiere"]}["IL1"] == 50.0 and len(s["hebdo"]) == 1
 
 def test_pas_d_email_sous_le_seuil(app):
     p, sid = scenario(app, seuil=10)
@@ -90,7 +97,7 @@ def test_cloture_automatique_a_l_heure_de_fin(app_auto):
     with app_auto.app_context():
         ens = Enseignant.query.one()
         s = Seance(enseignant_id=ens.id, date=date.today() - timedelta(days=1), heure_debut=time(8), heure_fin=time(10),
-                   filieres=[Filiere.query.filter_by(code="GL1").one()])
+                   filieres=[Filiere.query.filter_by(code="IL1").one()])
         db.session.add(s); db.session.commit(); sid = s.id
     assert e.post("/api/visage/verification", json=dict(images=IMG)).status_code == 200
     jeton = e.get(f"/api/dev/qr/{sid}").get_json()["jeton"]
@@ -104,7 +111,7 @@ def test_cloture_automatique_a_l_heure_de_fin(app_auto):
 # ---------- EF-02 : visage enregistré après connexion ----------
 def test_visage_pour_compte_cree_par_admin(app):
     a = admin(app)
-    r = a.post("/api/admin/utilisateurs", json=dict(prenom="Sara", nom="Alami", email="sara@e.ma", role="etudiant", matricule="GL-2026-77", filiere="GL1", password="MotDePasse1"))
+    r = a.post("/api/admin/utilisateurs", json=dict(prenom="Sara", nom="Alami", email="sara@e.ma", role="etudiant", matricule="GL-2026-77", filiere="IL1", password="MotDePasse1"))
     assert r.status_code == 201; uid = r.get_json()["utilisateur"]["id"]
     c = login(app, "etudiant", "sara@e.ma", "MotDePasse1")
     assert c.post("/api/visage/verification", json=dict(images=IMG)).status_code == 403
@@ -118,13 +125,13 @@ def test_visage_pour_compte_cree_par_admin(app):
 # ---------- US13 / US14 : modifier comptes et filières ----------
 def test_modifier_compte_et_filiere(app):
     a = admin(app)
-    uid = a.post("/api/admin/utilisateurs", json=dict(prenom="Sara", nom="Alami", email="sara@e.ma", role="etudiant", matricule="GL-2026-77", filiere="GL1")).get_json()["utilisateur"]["id"]
-    r = a.put(f"/api/admin/utilisateurs/{uid}", json=dict(nom="Alaoui", filiere="GL2")).get_json()
-    assert r["utilisateur"]["nom"] == "Alaoui" and r["utilisateur"]["filiere"] == "GL2"
+    uid = a.post("/api/admin/utilisateurs", json=dict(prenom="Sara", nom="Alami", email="sara@e.ma", role="etudiant", matricule="GL-2026-77", filiere="IL1")).get_json()["utilisateur"]["id"]
+    r = a.put(f"/api/admin/utilisateurs/{uid}", json=dict(nom="Alaoui", filiere="IL2")).get_json()
+    assert r["utilisateur"]["nom"] == "Alaoui" and r["utilisateur"]["filiere"] == "IL2"
     assert a.put(f"/api/admin/utilisateurs/{uid}", json=dict(email="pas-un-email")).status_code == 422
     assert a.put(f"/api/admin/utilisateurs/{uid}", json=dict(email="admin@ecole.ma")).status_code == 409
     assert len(a.put(f"/api/admin/utilisateurs/{uid}", json=dict(generer_mot_de_passe=True)).get_json()["mot_de_passe_temporaire"]) >= 8
     assert a.put("/api/admin/utilisateurs/9999", json={}).status_code == 404
-    fid = a.get("/api/admin/filieres").get_json()["filieres"][0]["id"]       # GL1
-    assert a.put(f"/api/admin/filieres/{fid}", json=dict(nom="Génie logiciel un")).status_code == 200
-    assert a.put(f"/api/admin/filieres/{fid}", json=dict(code="GL2")).status_code == 409   # code déjà pris
+    fid = next(f["id"] for f in a.get("/api/admin/filieres").get_json()["filieres"] if f["code"] == "IL1")
+    assert a.put(f"/api/admin/filieres/{fid}", json=dict(nom="Ingénierie logicielle (test)")).status_code == 200
+    assert a.put(f"/api/admin/filieres/{fid}", json=dict(code="IL2")).status_code == 409   # code déjà pris

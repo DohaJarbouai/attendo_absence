@@ -1,0 +1,13 @@
+.git
+.agents
+.aws
+.codex
+.env
+.env.*
+.face_key
+.venv
+venv
+instance
+work
+**/__pycache__
+.pytest_cache

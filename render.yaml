@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: attendo
+    runtime: docker
+    plan: free
+    branch: malak/attendance-history
+    healthCheckPath: /healthz
+    envVars:
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: attendo
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FACE_KEY
+        sync: false
+      - key: FACE_DEV
+        value: "0"

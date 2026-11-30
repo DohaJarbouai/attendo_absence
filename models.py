@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import UniqueConstraint
+from sqlalchemy.dialects.mysql import MEDIUMBLOB
 
 db = SQLAlchemy()
 def maintenant(): return datetime.now(timezone.utc).replace(tzinfo=None)   # UTC naïf
@@ -9,6 +10,10 @@ def maintenant(): return datetime.now(timezone.utc).replace(tzinfo=None)   # UTC
 seance_filiere = db.Table("seance_filiere",   # une séance concerne une ou deux filières (EF-04)
     db.Column("seance_id", db.ForeignKey("seance.id"), primary_key=True),
     db.Column("filiere_id", db.ForeignKey("filiere.id"), primary_key=True))
+
+verrou_enregistrement_visage = db.Table("verrou_enregistrement_visage",
+    db.Column("id", db.Integer, primary_key=True, autoincrement=False),
+    mysql_engine="InnoDB")
 
 class Filiere(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -49,6 +54,17 @@ class SessionActive(db.Model):                           # RG-04 : une seule ses
     expire_le = db.Column(db.DateTime, nullable=False)
     active = db.Column(db.Boolean, default=True)
 
+class FaceChallenge(db.Model):
+    """Défi US-04 lié à une connexion, sans image ni donnée biométrique."""
+    id = db.Column(db.Integer, primary_key=True)
+    jeton = db.Column(db.String(64), unique=True, nullable=False)
+    session_id = db.Column(db.ForeignKey("session_active.id", ondelete="CASCADE"), nullable=False, index=True)
+    actions = db.Column(db.String(32), nullable=False)
+    expire_le = db.Column(db.DateTime, nullable=False, index=True)
+    utilise = db.Column(db.Boolean, default=False, nullable=False)
+    autorise_jusqua = db.Column(db.DateTime)
+
+
 class Seance(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     enseignant_id = db.Column(db.ForeignKey("utilisateur.id"), nullable=False)
@@ -65,3 +81,31 @@ class Presence(db.Model):
     horodatage = db.Column(db.DateTime, default=maintenant)
     statut = db.Column(db.String(10), default="present")    # present | absent
     __table_args__ = (UniqueConstraint("etudiant_id", "seance_id", name="uq_une_presence_par_seance"),)  # RG-02
+
+
+class JustificatifAbsence(db.Model):
+    presence_id = db.Column(db.ForeignKey("presence.id", ondelete="CASCADE"), primary_key=True)
+    document = db.deferred(db.Column(db.LargeBinary().with_variant(MEDIUMBLOB(), "mysql", "mariadb"), nullable=False))
+    format = db.Column(db.String(4), nullable=False)
+    statut = db.Column(db.String(16), nullable=False, default="en_attente", index=True)
+    depose_le = db.Column(db.DateTime, nullable=False, default=maintenant)
+    decide_le = db.Column(db.DateTime)
+
+
+class EmailAvertissement(db.Model):
+    """US-06 : avertissement durable, enregistré avec les absences."""
+    id = db.Column(db.Integer, primary_key=True)
+    seance_id = db.Column(db.ForeignKey("seance.id"), nullable=False)
+    etudiant_id = db.Column(db.ForeignKey("utilisateur.id"), nullable=False)
+    destinataire = db.Column(db.String(120), nullable=False)
+    sujet = db.Column(db.String(160), nullable=False)
+    corps = db.Column(db.Text, nullable=False)
+    message_id = db.Column(db.String(100), nullable=False, unique=True)
+    statut = db.Column(db.String(16), nullable=False, default="en_attente", index=True)
+    tentatives = db.Column(db.Integer, nullable=False, default=0)
+    prochaine_tentative = db.Column(db.DateTime, nullable=False, default=maintenant, index=True)
+    reservation = db.Column(db.String(32))
+    derniere_erreur = db.Column(db.String(100))
+    cree_le = db.Column(db.DateTime, nullable=False, default=maintenant)
+    envoye_le = db.Column(db.DateTime)
+    __table_args__ = (UniqueConstraint("seance_id", "etudiant_id", name="uq_avertissement_seance_etudiant"),)
