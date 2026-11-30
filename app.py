@@ -1,9 +1,13 @@
 # Attendo. Lancer : pip install -r requirements.txt && flask --app app run --debug
 # Données de démo : flask --app app seed
 import os
+import ssl
 from datetime import date, time
 from flask import Flask, redirect, render_template, url_for
-from sqlalchemy.engine import URL
+from cryptography.fernet import Fernet
+from sqlalchemy import text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import generate_password_hash
 from models import db, Filiere, Enseignant, Administrateur, Etudiant, Utilisateur, Seance
 from filieres import CATALOGUE, FILIERE_DEMO, synchroniser_catalogue
@@ -27,11 +31,13 @@ def db_uri():
     )
 
 def create_app(config=None):
+    sur_render = os.environ.get("RENDER") == "true"
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY", "dev-change-me"),
-        SQLALCHEMY_DATABASE_URI=db_uri(), SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True, "pool_recycle": 280},  # reconnexion si MySQL coupe la connexion
+        SQLALCHEMY_DATABASE_URI=db_uri(), SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True, "pool_recycle": 280},
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=2_000_000,
+        SESSION_COOKIE_SECURE=sur_render,
         SEND_FILE_MAX_AGE_DEFAULT=0, TEMPLATES_AUTO_RELOAD=True,
         SESSION_HOURS=2, SESSION_HOURS_STAFF=8, QR_VALIDITY=10, QR_TOLERANCE=3,
         FACE_COSINE_THRESHOLD=0.363, FACE_VALID_SECONDS=300,
@@ -47,6 +53,17 @@ def create_app(config=None):
         # EF-10 : clôture automatique à l'heure de fin (désactivée en tests, car les séances de test ont des heures fixes)
         AUTO_CLOTURE=not (config or {}).get("TESTING", False))
     app.config.update(config or {})
+    if os.environ.get("DB_SSL") == "1" and make_url(app.config["SQLALCHEMY_DATABASE_URI"]).drivername == "mysql+pymysql":
+        contexte_tls = ssl.create_default_context(cafile=os.environ.get("DB_SSL_CA") or None)
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"].setdefault("connect_args", {}).update(
+            ssl=contexte_tls, connect_timeout=5)
+    if sur_render:
+        if len(app.config["SECRET_KEY"]) < 32 or app.config["FACE_DEV"]:
+            raise RuntimeError("Render exige un SECRET_KEY d’au moins 32 caractères et FACE_DEV=0.")
+        try:
+            Fernet(app.config.get("FACE_KEY") or os.environ.get("FACE_KEY", ""))
+        except (TypeError, ValueError) as e:
+            raise RuntimeError("Configurez une clé Fernet FACE_KEY persistante sur Render.") from e
     if not (app.debug or app.testing):
         if app.config["SECRET_KEY"] == "dev-change-me": app.logger.warning("SECRET_KEY par défaut : définissez-la dans .env.")
         if app.config["FACE_DEV"]: app.logger.warning("FACE_DEV actif : la reconnaissance faciale peut être contournée. Mettre FACE_DEV=0 en production.")
@@ -60,6 +77,14 @@ def create_app(config=None):
 
     @app.get("/")
     def index(): return render_template("index.html")
+
+    @app.get("/healthz")
+    def healthz():
+        try:
+            db.session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            return {"status": "unavailable"}, 503
+        return {"status": "ok"}
     @app.get("/inscription")
     def register(): return render_template("register.html", filieres=Filiere.query.order_by(Filiere.nom).all())
 
