@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block title %}Espace étudiant · Attendo{% endblock %}{% block page %}student{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/student.css') }}">{% endblock %}
 {% block nav %}<nav class="student-nav" aria-label="Compte étudiant"><a href="{{ url_for('etudiant.deconnexion') }}">Se déconnecter</a></nav>{% endblock %}
+{% block qr_scripts %}<script src="{{ url_for('static', filename='js/jsQR.js', v='1.4.0') }}"></script>{% endblock %}
 
 {% block content %}
 <div class="student-shell">
