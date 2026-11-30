@@ -118,7 +118,7 @@ def moteur():
                 output_facial_transformation_matrixes=True)
             detector = mp.tasks.vision.FaceLandmarker.create_from_options(options)
         except (ImportError, OSError, RuntimeError, ValueError) as e:
-            current_app.logger.error("Initialisation du contrôle du vivant impossible : %s", type(e).__name__)
+            current_app.logger.exception("Initialisation du contrôle du vivant impossible.")
             raise ServiceIndisponible("Contrôle du vivant indisponible. Contactez l'administrateur.") from e
         current_app.extensions["liveness"] = (mp, detector, Lock())
         return current_app.extensions["liveness"]
