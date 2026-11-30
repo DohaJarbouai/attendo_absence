@@ -6,8 +6,9 @@ cryptography>=42
 PyMySQL>=1.1
 python-dotenv>=1.0
 pytest>=8
-# Contrôle du vivant côté serveur (US-04) : modèle fourni dans assets/.
-mediapipe==1.2.3
+# MediaPipe 1.x interrompt le build Render pendant la détection des CPU par TCMalloc.
+mediapipe==0.10.35; sys_platform == "linux"
+mediapipe==1.2.3; sys_platform != "linux"
 Pillow>=10
 # Détection et correspondance individuelles (modèles YuNet et SFace dans assets/).
 opencv-contrib-python>=5,<6
