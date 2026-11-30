@@ -1,0 +1,58 @@
+<div class="viz-dotted-background" id="attendo-presence-preview">
+  <div class="attendo-screen" lang="fr">
+    <div class="attendo-header"><strong>Attendo</strong><span>Espace étudiant</span></div>
+    <div class="attendo-body">
+      <h2>Bonjour, Lina</h2>
+      <div class="attendo-check-in"><strong>1. Vérifiez votre visage</strong><span>Étape préalable au scan du QR</span></div>
+      <section class="attendo-history" aria-labelledby="attendo-history-heading">
+        <div class="attendo-heading">
+          <h3 id="attendo-history-heading">Mon historique de présence</h3>
+          <p><strong>2 h</strong> d’absence au total</p>
+        </div>
+        <table>
+          <thead><tr><th scope="col">Séance</th><th scope="col">Enseignant</th><th scope="col">Statut</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><time datetime="2026-11-24">24 nov. 2026</time><small>08:30–10:30</small></th><td>Pr. Benali</td><td><span class="attendo-status attendo-present">Présent</span></td></tr>
+            <tr><th scope="row"><time datetime="2026-11-19">19 nov. 2026</time><small>10:30–12:30</small></th><td>Pr. Amrani</td><td><span class="attendo-status attendo-absent">Absent</span></td></tr>
+            <tr><th scope="row"><time datetime="2026-11-17">17 nov. 2026</time><small>08:30–10:30</small></th><td>Pr. Benali</td><td><span class="attendo-status attendo-present">Présent</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+</div>
+<style>
+  #attendo-presence-preview { padding: clamp(8px, 3vw, 26px); }
+  #attendo-presence-preview .attendo-screen {
+    color-scheme: light dark;
+    --att-bg: light-dark(#f2f5f8, #0c1624);
+    --att-card: light-dark(#fff, #14233a);
+    --att-ink: light-dark(#10233f, #e8eef6);
+    --att-muted: light-dark(#52677f, #b1c3d7);
+    --att-border: light-dark(#d5dee8, #2e415a);
+    --att-teal: light-dark(#0e7c86, #62d7df);
+    margin: auto; max-width: 640px; overflow: hidden; border: 1px solid var(--att-border); border-radius: 16px;
+    background: var(--att-bg); color: var(--att-ink); font: 400 14px/1.45 'Instrument Sans', system-ui, sans-serif;
+  }
+  #attendo-presence-preview .attendo-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 14px 20px; background: var(--att-card); border-bottom: 1px solid var(--att-border); }
+  #attendo-presence-preview .attendo-header strong { color: var(--att-teal); font-size: 17px; }
+  #attendo-presence-preview .attendo-header span, #attendo-presence-preview small { color: var(--att-muted); }
+  #attendo-presence-preview .attendo-body { display: grid; gap: 12px; padding: clamp(10px, 3vw, 22px); }
+  #attendo-presence-preview h2, #attendo-presence-preview h3 { margin: 0; font-family: 'Bricolage Grotesque', system-ui, sans-serif; line-height: 1.2; }
+  #attendo-presence-preview h2 { font-size: 23px; font-weight: 800; }
+  #attendo-presence-preview h3 { font-size: 18px; font-weight: 800; }
+  #attendo-presence-preview .attendo-check-in, #attendo-presence-preview .attendo-history { background: var(--att-card); border: 1px solid var(--att-border); border-radius: 12px; }
+  #attendo-presence-preview .attendo-check-in { display: grid; gap: 2px; padding: 12px 14px; }
+  #attendo-presence-preview .attendo-check-in span { color: var(--att-muted); }
+  #attendo-presence-preview .attendo-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding: 14px; }
+  #attendo-presence-preview .attendo-heading p { margin: 0; color: var(--att-muted); }
+  #attendo-presence-preview .attendo-heading p strong { color: var(--att-teal); }
+  #attendo-presence-preview table { width: 100%; border-collapse: collapse; text-align: left; }
+  #attendo-presence-preview :is(td,th) { padding: 9px clamp(6px, 2vw, 14px); border-top: 1px solid var(--att-border); }
+  #attendo-presence-preview thead { color: var(--att-muted); }
+  #attendo-presence-preview thead th { font-weight: 600; }
+  #attendo-presence-preview small { display: block; font-size: 12px; font-weight: 400; }
+  #attendo-presence-preview .attendo-status { display: inline-block; padding: 3px 8px; border-radius: 100px; font-size: 12px; font-weight: 650; }
+  #attendo-presence-preview .attendo-present { background: light-dark(#def5ed, #173e39); color: light-dark(#12574a, #a2eed9); }
+  #attendo-presence-preview .attendo-absent { background: light-dark(#fceae7, #4a292d); color: light-dark(#8c2a26, #ffbdb9); }
+</style>
