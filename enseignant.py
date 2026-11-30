@@ -27,7 +27,7 @@ def _resume(s):
 @bp.get("/enseignant")
 @enseignant_requis()
 def page():
-    fil = [dict(code=f.code, nom=f.nom, n=Etudiant.query.filter_by(filiere_id=f.id).count()) for f in Filiere.query.order_by(Filiere.nom)]
+    fil = [dict(code=f.code, nom=f.nom, n=n) for f, n in services.filieres_avec_effectifs().order_by(Filiere.nom)]
     demandes = (
         db.session.query(Presence.id, Etudiant.prenom, Etudiant.nom, Seance.date, Seance.heure_debut)
         .select_from(JustificatifAbsence)

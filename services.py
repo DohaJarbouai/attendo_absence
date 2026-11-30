@@ -1,11 +1,19 @@
 """Logique métier partagée : clôture de séance (EF-10), heures d'absence, alerte de seuil (US06, US10)."""
 from datetime import datetime
 from flask import current_app
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from models import db, Enseignant, Etudiant, Seance, Presence
+from models import db, Enseignant, Etudiant, Filiere, Seance, Presence
 import mailer
 
 SEUIL_DEFAUT = 6   # heures, si l'enseignant n'a rien choisi
+
+
+def filieres_avec_effectifs():
+    effectifs = (db.session.query(Etudiant.filiere_id, func.count(Etudiant.id).label("effectif"))
+                 .group_by(Etudiant.filiere_id).subquery())
+    return (db.session.query(Filiere, func.coalesce(effectifs.c.effectif, 0))
+            .outerjoin(effectifs, effectifs.c.filiere_id == Filiere.id))
 
 
 def heures_seance(s):

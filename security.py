@@ -5,6 +5,7 @@ from functools import wraps
 from cryptography.fernet import Fernet
 from flask import current_app, session, jsonify, redirect, g
 from itsdangerous import URLSafeTimedSerializer, BadSignature
+from sqlalchemy.orm import joinedload
 from models import db, SessionActive, maintenant
 
 def fernet():
@@ -32,7 +33,8 @@ def ouvrir_session(u):
 
 def session_courante():
     sid = session.get("sid")
-    s = SessionActive.query.filter_by(jeton=sid, active=True).first() if sid else None
+    s = (SessionActive.query.options(joinedload(SessionActive.utilisateur))
+         .filter_by(jeton=sid, active=True).first()) if sid else None
     if s and s.expire_le > maintenant(): return s
     if s: s.active = False; db.session.commit()
     return None

@@ -35,13 +35,27 @@ def page(): return render_template("admin.html")
 @bp.get("/api/admin/utilisateurs")
 @admin_requis(api=True)
 def liste_utilisateurs():
-    q, role = Utilisateur.query, request.args.get("role")
+    role = request.args.get("role")
+    if role and role not in ROLES:
+        return _erreur("Rôle invalide.", 422)
+    u = Utilisateur.__table__.c
+    comptes = (db.session.query(u.id, u.nom, u.prenom, u.email, u.role, u.matricule, u.filiere_id,
+                                Filiere.code.label("filiere"), u.cree_le,
+                                (func.length(u.donnees_faciales) > 0).label("visage"))
+               .select_from(Utilisateur.__table__)
+               .outerjoin(Filiere, Filiere.id == u.filiere_id))
     if role:
-        if role not in ROLES: return _erreur("Rôle invalide.", 422)
-        q = q.filter(Utilisateur.role == role)
-    codes = {f.id: f.code for f in Filiere.query}   # une seule requête pour toutes les filières
-    users = q.order_by(Utilisateur.nom, Utilisateur.prenom).all()
-    return jsonify(ok=True, utilisateurs=[_utilisateur(u, codes) for u in users])
+        comptes = comptes.filter(u.role == role)
+    resultat = []
+    for ligne in comptes.order_by(u.nom, u.prenom):
+        compte = dict(ligne._mapping)
+        compte["cree_le"] = ligne.cree_le.isoformat() + "Z" if ligne.cree_le else None
+        if ligne.role == "etudiant":
+            compte["visage"] = bool(ligne.visage)
+        else:
+            compte.update(matricule=None, filiere_id=None, filiere=None, visage=None)
+        resultat.append(compte)
+    return jsonify(ok=True, utilisateurs=resultat)
 
 @bp.post("/api/admin/utilisateurs")
 @admin_requis(api=True)
@@ -89,9 +103,8 @@ def supprimer_utilisateur(uid):
 @bp.get("/api/admin/filieres")
 @admin_requis(api=True)
 def liste_filieres():
-    effectifs = dict(db.session.query(Etudiant.filiere_id, func.count(Etudiant.id)).group_by(Etudiant.filiere_id).all())
-    return jsonify(ok=True, filieres=[dict(id=f.id, code=f.code, nom=f.nom, etudiants=effectifs.get(f.id, 0))
-                                      for f in Filiere.query.order_by(Filiere.code)])
+    return jsonify(ok=True, filieres=[dict(id=f.id, code=f.code, nom=f.nom, etudiants=n)
+                                      for f, n in services.filieres_avec_effectifs().order_by(Filiere.code)])
 
 @bp.post("/api/admin/filieres")
 @admin_requis(api=True)
